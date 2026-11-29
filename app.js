@@ -27,7 +27,7 @@ function loadJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
 let entries = loadJSON(STORE_KEY, []).map(e => ({ type: 'expense', method: '', ...e }));
-let settings = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', ...loadJSON(SETTINGS_KEY, {}) };
+let settings = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', ...loadJSON(SETTINGS_KEY, {}) };
 const saveEntries = () => localStorage.setItem(STORE_KEY, JSON.stringify(entries));
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -53,6 +53,30 @@ const monthKey = (y, m) => `${y}-${pad(m + 1)}`;
 let viewYear = new Date().getFullYear();
 let viewMonth = new Date().getMonth();
 const isCurrentMonth = () => viewYear === new Date().getFullYear() && viewMonth === new Date().getMonth();
+
+// ---------- recurring ----------
+const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+function applyRecurring() {
+  const now = new Date();
+  const curKey = monthKey(now.getFullYear(), now.getMonth());
+  let added = 0;
+  settings.recurring.forEach(rule => {
+    let [y, m] = rule.lastMonth.split('-').map(Number); m -= 1;
+    for (;;) {
+      const next = new Date(y, m + 1, 1);
+      y = next.getFullYear(); m = next.getMonth();
+      const key = monthKey(y, m);
+      if (key > curKey) break;
+      const day = Math.min(rule.day, daysIn(y, m));
+      if (key === curKey && now.getDate() < day) break;
+      entries.push({ id: newId(), created: Date.now() + added, type: rule.type, amount: rule.amount, category: rule.category,
+        method: rule.method, note: rule.note, date: `${key}-${pad(day)}`, recurringId: rule.id });
+      rule.lastMonth = key; added++;
+    }
+  });
+  if (added) { saveEntries(); saveSettings(); }
+  return added;
+}
 
 // ---------- render ----------
 function render() {
@@ -104,6 +128,7 @@ function renderSummary(expenses, spent) {
   </div>`;
 
   html += dailyChart(expenses, days);
+  html += trendChart();
 
   // by category
   const byCat = {};
@@ -123,6 +148,21 @@ function barRows(map, total, label) {
     return `<div class="cat-row"><span>${label(k)} <small style="color:var(--muted)">${pct}%</small></span>
       <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
   }).join('');
+}
+
+function trendChart() {
+  const cols = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(viewYear, viewMonth - i, 1);
+    const key = monthKey(d.getFullYear(), d.getMonth());
+    const total = entries.filter(e => e.type === 'expense' && e.date.startsWith(key)).reduce((s, e) => s + e.amount, 0);
+    cols.push({ label: d.toLocaleDateString('en-IN', { month: 'short' }), total, cur: i === 0 });
+  }
+  const max = Math.max(...cols.map(c => c.total), 1);
+  const short = n => n >= 100000 ? (n / 100000).toFixed(1) + 'L' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(Math.round(n));
+  return `<h2 style="margin-top:14px">Last 6 months</h2><div class="trend">${cols.map(c =>
+    `<div class="col${c.cur ? ' cur' : ''}"><span class="val">${c.total ? '₹' + short(c.total) : ''}</span>
+      <div class="colbar" style="height:${(c.total / max * 75).toFixed(1)}%"></div><span class="lbl">${c.label}</span></div>`).join('')}</div>`;
 }
 
 function dailyChart(expenses, days) {
@@ -231,21 +271,30 @@ $('methodPicker').addEventListener('click', e => {
 });
 
 const LAST_METHOD_KEY = 'expenses.lastMethod';
-function openForm(entry) {
-  editingId = entry ? entry.id : null;
+function openForm(entry, asCopy) {
+  editingId = entry && !asCopy ? entry.id : null;
   $('amount').value = entry ? entry.amount : '';
-  $('date').value = entry ? entry.date : (isCurrentMonth() ? today() : `${monthKey(viewYear, viewMonth)}-01`);
+  $('date').value = entry && !asCopy ? entry.date : (isCurrentMonth() || asCopy ? today() : `${monthKey(viewYear, viewMonth)}-01`);
   $('note').value = entry ? entry.note : '';
   form = entry
     ? { type: entry.type, category: entry.category, method: entry.method || '' }
     : { type: 'expense', category: settings.categories[0]?.name || 'Other', method: localStorage.getItem(LAST_METHOD_KEY) || '' };
-  $('deleteBtn').hidden = !entry;
+  $('deleteBtn').hidden = !editingId;
+  $('dupBtn').hidden = !editingId;
+  $('repeatRow').hidden = !!editingId;
+  $('repeat').checked = false;
   renderFormPickers();
   $('dialog').showModal();
-  if (!entry) setTimeout(() => $('amount').focus(), 50);
+  if (!editingId) setTimeout(() => $('amount').focus(), 50);
 }
 
 $('addBtn').addEventListener('click', () => openForm(null));
+$('dupBtn').addEventListener('click', () => {
+  const src = entries.find(x => x.id === editingId);
+  $('dialog').close();
+  openForm(src, true);
+  toast('Copy with today\'s date. Change anything, then Save.');
+});
 $('cancelBtn').addEventListener('click', () => $('dialog').close());
 $('list').addEventListener('click', e => {
   const b = e.target.closest('.item');
@@ -259,7 +308,17 @@ $('form').addEventListener('submit', e => {
   const wasEditing = !!editingId;
   const data = { type: form.type, amount, category: form.category, method: form.method, date: $('date').value, note: $('note').value.trim() };
   if (wasEditing) Object.assign(entries.find(x => x.id === editingId), data);
-  else entries.push({ id: newId(), created: Date.now(), ...data });
+  else {
+    const entry = { id: newId(), created: Date.now(), ...data };
+    if ($('repeat').checked) {
+      const rule = { id: newId(), ...data, day: Number(data.date.slice(8, 10)), lastMonth: data.date.slice(0, 7) };
+      delete rule.date;
+      settings.recurring = [...settings.recurring, rule];
+      entry.recurringId = rule.id;
+      saveSettings();
+    }
+    entries.push(entry);
+  }
   if (form.method) localStorage.setItem(LAST_METHOD_KEY, form.method);
   saveEntries();
   const [y, m] = data.date.split('-').map(Number);
@@ -278,12 +337,13 @@ function budgetAlert() {
 }
 
 $('deleteBtn').addEventListener('click', () => {
-  if (!editingId || !confirm('Delete this entry?')) return;
+  if (!editingId) return;
+  const removed = entries.find(x => x.id === editingId);
   entries = entries.filter(x => x.id !== editingId);
   saveEntries();
   $('dialog').close();
   render();
-  toast('Deleted');
+  toast('Deleted', 'Undo', () => { entries.push(removed); saveEntries(); render(); toast('Restored'); });
 });
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -304,7 +364,80 @@ function renderSettings() {
   $('catList').innerHTML = settings.categories.map((c, i) =>
     `<li>${c.icon} <span>${esc(c.name)}</span><button type="button" data-i="${i}">Remove</button></li>`).join('');
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
+  $('recList').innerHTML = settings.recurring.map(r =>
+    `<li>${iconFor(r.category, r.type)} <span>${esc(r.note || r.category)} · ${r.type === 'income' ? '+' : ''}${fmt(r.amount)}
+      <small style="color:var(--muted)">day ${r.day}</small></span><button type="button" data-rid="${r.id}">Stop</button></li>`).join('');
+  $('recEmpty').hidden = settings.recurring.length > 0;
+  renderPinBox();
 }
+$('recList').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  settings.recurring = settings.recurring.filter(r => r.id !== b.dataset.rid);
+  saveSettings(); renderSettings();
+  toast('Stopped. Entries already added are kept.');
+});
+
+// ---------- PIN lock ----------
+const canHash = !!(window.crypto && crypto.subtle);
+async function hashPin(pin, salt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function renderPinBox() {
+  const box = $('pinBox');
+  if (!canHash) { box.innerHTML = '<p class="hint small">PIN lock needs the app opened over https (for example the GitHub Pages link).</p>'; return; }
+  if (settings.pinHash) {
+    box.innerHTML = `<div class="row"><span style="flex:1">🔒 PIN is on</span><button type="button" id="pinOff" class="danger">Turn off</button></div>`;
+    $('pinOff').onclick = () => { settings.pinHash = ''; settings.pinSalt = ''; saveSettings(); renderPinBox(); toast('PIN turned off'); };
+  } else {
+    box.innerHTML = `<div class="pin-row"><input id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" aria-label="New PIN">
+      <button type="button" id="pinSet" class="secondary">Set PIN</button></div>
+      <p class="hint small">Asked when you open the app. Keeps casual snoopers out, but isn't encryption.</p>`;
+    $('pinSet').onclick = async () => {
+      const pin = $('pinNew').value;
+      if (!/^\d{4}$/.test(pin)) { toast('PIN must be 4 digits'); return; }
+      settings.pinSalt = newId();
+      settings.pinHash = await hashPin(pin, settings.pinSalt);
+      saveSettings(); renderPinBox(); toast('PIN set');
+    };
+  }
+}
+
+let typed = '';
+function showLock() {
+  if (!settings.pinHash || !canHash) return;
+  typed = '';
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('lock').hidden = false;
+  drawDots();
+}
+function drawDots() {
+  $('pinDots').innerHTML = [0, 1, 2, 3].map(i => `<span class="${i < typed.length ? 'on' : ''}"></span>`).join('');
+}
+$('pinPad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
+  .map(k => `<button type="button" class="${k ? '' : 'blank'}" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('');
+$('pinPad').addEventListener('click', async e => {
+  const k = e.target.closest('button')?.dataset.k;
+  if (!k) return;
+  if (k === '⌫') typed = typed.slice(0, -1);
+  else if (typed.length < 4) typed += k;
+  drawDots();
+  if (typed.length === 4) {
+    const ok = (await hashPin(typed, settings.pinSalt)) === settings.pinHash;
+    if (ok) { $('lock').hidden = true; typed = ''; }
+    else {
+      const d = $('pinDots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
+      typed = ''; setTimeout(drawDots, 300);
+    }
+  }
+});
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (Date.now() - hiddenAt > 60000) showLock();
+  if (applyRecurring()) render();
+});
 $('settingsBtn').addEventListener('click', () => { renderSettings(); $('settings').showModal(); });
 $('budgetInput').addEventListener('input', () => {
   const v = parseFloat($('budgetInput').value);
@@ -404,11 +537,15 @@ $('importFile').addEventListener('change', async e => {
 
 // ---------- toast ----------
 let toastTimer;
-function toast(msg) {
-  const t = $('toast');
-  t.textContent = msg; t.hidden = false;
+function toast(msg, actionLabel, action) {
+  const t = $('toast'), btn = $('toastAction');
+  $('toastMsg').textContent = msg;
+  btn.hidden = !actionLabel;
+  btn.textContent = actionLabel || '';
+  btn.onclick = action ? () => { t.hidden = true; action(); } : null;
+  t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+  toastTimer = setTimeout(() => { t.hidden = true; }, actionLabel ? 5000 : 2800);
 }
 
 // ---------- offline ----------
@@ -416,4 +553,7 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 
+showLock();
+const autoAdded = applyRecurring();
 render();
+if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);

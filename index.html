@@ -71,8 +71,10 @@
       <label>Note
         <input id="note" type="text" maxlength="100" placeholder="Optional">
       </label>
+      <label class="check" id="repeatRow"><input id="repeat" type="checkbox"> Repeat every month on this day</label>
       <div class="row actions">
         <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
+        <button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button>
         <span class="spacer"></span>
         <button type="button" id="cancelBtn" class="secondary">Cancel</button>
         <button type="submit" class="primary">Save</button>
@@ -96,6 +98,13 @@
         <button type="button" id="addCatBtn" class="secondary">Add</button>
       </div>
 
+      <label>Recurring every month</label>
+      <ul id="recList" class="catlist"></ul>
+      <p id="recEmpty" class="hint small">None yet. Tick "Repeat every month" when adding an entry.</p>
+
+      <label>PIN lock</label>
+      <div id="pinBox"></div>
+
       <label>Theme</label>
       <div class="seg" id="themeSeg">
         <button type="button" data-theme="auto">Auto</button>
@@ -110,7 +119,17 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" hidden><span id="toastMsg"></span><button id="toastAction" type="button" hidden></button></div>
+
+  <div id="lock" class="lock" hidden>
+    <div class="lock-box">
+      <div class="lock-icon">🔒</div>
+      <div>Enter PIN</div>
+      <div id="pinDots" class="pin-dots"></div>
+      <div id="pinPad" class="pin-pad"></div>
+      <p class="hint small">Forgot your PIN? Clearing this site's data in your browser settings removes the PIN and all entries.</p>
+    </div>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

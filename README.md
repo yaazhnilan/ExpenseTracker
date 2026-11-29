@@ -9,6 +9,10 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Daily spending chart, plus breakdowns by category and payment method (Cash, UPI, Card)
 - Custom expense categories with your own emoji
 - Search across all months
+- Recurring monthly entries (rent, subscriptions, salary), added automatically on the right day
+- 4-digit PIN lock, asked on open and after a minute in the background
+- 6-month spending trend
+- Duplicate an entry, and undo a delete
 - Light, dark or automatic theme (⚙︎ Settings)
 - Move between months with ‹ and ›
 - Works fully offline after the first visit
@@ -21,7 +25,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 3. Open it from the home screen icon. It now works offline.
 
 ## Your data
-Expenses are stored in the browser's local storage on your phone. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then.
+Expenses are stored in the browser's local storage on your phone. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. The CSV holds your entries; recurring rules, budget, categories and PIN are settings and need to be set again on a new phone.
 
 ## Run locally
 No build step. Serve the folder with any static server, for example:

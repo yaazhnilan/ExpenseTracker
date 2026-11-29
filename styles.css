@@ -110,3 +110,29 @@ form input { display: block; width: 100%; margin-top: 4px; padding: 12px; border
 dialog { max-height: 90vh; overflow-y: auto; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+.check { display: flex !important; align-items: center; gap: 10px; color: var(--text) !important; font-size: 15px !important; margin-top: 14px !important; }
+.check input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--brand); }
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast[hidden] { display: none; }
+.toast button { background: none; border: 0; color: #5eead4; font: inherit; font-weight: 700; cursor: pointer; padding: 2px 4px; }
+.pin-row { display: flex; gap: 8px; }
+.pin-row input { flex: 1; margin: 0; letter-spacing: .3em; }
+.lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+.lock[hidden] { display: none; }
+.lock-box { text-align: center; max-width: 320px; width: 100%; }
+.lock-icon { font-size: 40px; }
+.pin-dots { display: flex; justify-content: center; gap: 14px; margin: 18px 0 22px; height: 16px; }
+.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand); }
+.pin-dots span.on { background: var(--brand); }
+.pin-dots.bad { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pin-pad button { height: 64px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text);
+  font-size: 24px; cursor: pointer; }
+.pin-pad button.blank { visibility: hidden; }
+.trend { display: flex; align-items: flex-end; gap: 8px; height: 110px; margin-top: 8px; }
+.trend .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.trend .colbar { width: 70%; background: var(--brand); border-radius: 4px 4px 0 0; opacity: .55; min-height: 2px; }
+.trend .col.cur .colbar { opacity: 1; }
+.trend .lbl { font-size: 11px; color: var(--muted); }
+.trend .val { font-size: 10px; color: var(--muted); white-space: nowrap; }
