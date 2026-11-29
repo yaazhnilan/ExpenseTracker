@@ -111,15 +111,22 @@ function applyRecurring() {
 }
 
 // ---------- render ----------
+let period = 'month'; // or 'year'
+const isYear = () => period === 'year';
+const periodKey = () => isYear() ? String(viewYear) : monthKey(viewYear, viewMonth);
 function render() {
-  const key = monthKey(viewYear, viewMonth);
+  const key = periodKey();
   const monthItems = entries.filter(e => e.date.startsWith(key));
   const expenses = monthItems.filter(e => e.type === 'expense');
   const incomes = monthItems.filter(e => e.type === 'income');
   const spent = round2(expenses.reduce((s, e) => s + e.amount, 0));
   const earned = round2(incomes.reduce((s, e) => s + e.amount, 0));
 
-  $('monthLabel').textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) + ' · spent';
+  $('monthLabel').textContent = (isYear() ? String(viewYear)
+    : new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })) + ' · spent';
+  $('periodBtn').textContent = isYear() ? 'Year ▾' : 'Month ▾';
+  $('prevMonth').setAttribute('aria-label', isYear() ? 'Previous year' : 'Previous month');
+  $('nextMonth').setAttribute('aria-label', isYear() ? 'Next year' : 'Next month');
   $('monthTotal').textContent = fmt(spent);
   $('monthSub').textContent = earned ? `Income ${fmt(earned)} · Left ${fmt(round2(earned - spent))}` : '';
 
@@ -132,7 +139,7 @@ function render() {
 
 function renderBudget(spent) {
   const box = $('budgetBox');
-  const budget = settings.budget;
+  const budget = isYear() ? settings.budget * 12 : settings.budget;
   box.hidden = !(budget > 0);
   if (!(budget > 0)) return;
   const pct = spent / budget;
@@ -150,19 +157,22 @@ function renderSummary(expenses, spent) {
   if (!expenses.length) { summary.innerHTML = ''; return; }
 
   // stats
-  const days = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const daysSoFar = isCurrentMonth() ? new Date().getDate() : days;
+  const now = new Date();
+  const days = isYear() ? (new Date(viewYear, 1, 29).getMonth() === 1 ? 366 : 365) : new Date(viewYear, viewMonth + 1, 0).getDate();
+  const daysSoFar = isYear()
+    ? (viewYear === now.getFullYear() ? Math.floor((now - new Date(viewYear, 0, 1)) / 86400000) + 1 : days)
+    : (isCurrentMonth() ? now.getDate() : days);
   const perDay = spent / daysSoFar;
   const byMethod = {};
   expenses.forEach(e => { const m = e.method || 'Not set'; byMethod[m] = (byMethod[m] || 0) + e.amount; });
 
-  let html = `<h2>This month</h2><div class="stats">
+  let html = `<h2>${isYear() ? 'This year' : 'This month'}</h2><div class="stats">
     <div class="stat"><div class="k">Daily average</div><div class="v">${fmt(round2(perDay))}</div></div>
     <div class="stat"><div class="k">Transactions</div><div class="v">${expenses.length}</div></div>
   </div>`;
 
-  html += dailyChart(expenses, days);
-  html += trendChart();
+  if (isYear()) html += yearChart(expenses);
+  else { html += dailyChart(expenses, days); html += trendChart(); }
 
   // by category
   const byCat = {};
@@ -177,6 +187,7 @@ function renderSummary(expenses, spent) {
 }
 
 function catBudget(name) {
+  if (isYear()) return 0;
   const c = settings.categories.find(c => c.name === name);
   return c && c.budget > 0 ? c.budget : 0;
 }
@@ -201,6 +212,19 @@ function barRows(map, total, label) {
     return `<div class="cat-row"><span>${label(k)} <small style="color:var(--muted)">${pct}%</small></span>
       <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
   }).join('');
+}
+
+function yearChart(expenses) {
+  const totals = new Array(12).fill(0);
+  expenses.forEach(e => { totals[Number(e.date.slice(5, 7)) - 1] += e.amount; });
+  const max = Math.max(...totals, 1);
+  const curM = viewYear === new Date().getFullYear() ? new Date().getMonth() : -1;
+  const short = n => n >= 100000 ? (n / 100000).toFixed(1) + 'L' : n >= 1000 ? (n / 1000).toFixed(0) + 'k' : String(Math.round(n));
+  return `<h2 style="margin-top:4px">Month by month <small style="text-transform:none;letter-spacing:0;font-weight:400">· tap a month to open it</small></h2>
+    <div class="trend">${totals.map((t, i) =>
+    `<div class="col${i === curM ? ' cur' : ''}" data-month="${i}" style="cursor:pointer"><span class="val">${t ? short(t) : ''}</span>
+      <div class="colbar" style="height:${(t / max * 75).toFixed(1)}%"></div>
+      <span class="lbl">${new Date(viewYear, i, 1).toLocaleDateString('en-IN', { month: 'narrow' })}</span></div>`).join('')}</div>`;
 }
 
 function trendChart() {
@@ -241,6 +265,8 @@ function dailyChart(expenses, days) {
 
 let catFilter = '';
 $('summary').addEventListener('click', e => {
+  const col = e.target.closest('[data-month]');
+  if (col) { period = 'month'; viewMonth = Number(col.dataset.month); catFilter = ''; render(); window.scrollTo(0, 0); return; }
   const row = e.target.closest('[data-filter]');
   if (!row) return;
   catFilter = catFilter === row.dataset.filter ? '' : row.dataset.filter;
@@ -329,6 +355,7 @@ $('typeSeg').addEventListener('click', e => {
   form.type = b.dataset.type;
   form.category = catsFor(form.type)[0].name;
   renderFormPickers();
+  renderQuick();
 });
 $('catPicker').addEventListener('click', e => {
   const b = e.target.closest('.chip');
@@ -339,11 +366,42 @@ $('methodPicker').addEventListener('click', e => {
   if (b) { form.method = form.method === b.dataset.method ? '' : b.dataset.method; renderFormPickers(); }
 });
 
+// ---------- quick add: frequent expenses from the last 90 days ----------
+let quickList = [];
+function renderQuick() {
+  const box = $('quickBox');
+  if (editingId || form.type !== 'expense') { box.hidden = true; return; }
+  const since = isoOf(new Date(Date.now() - 90 * 86400000));
+  const counts = new Map();
+  entries.filter(e => e.type === 'expense' && e.date >= since).forEach(e => {
+    const k = [e.category, e.note.toLowerCase(), e.amount].join('|');
+    const c = counts.get(k) || { n: 0, e };
+    c.n++; if (e.date >= c.e.date) c.e = e;
+    counts.set(k, c);
+  });
+  quickList = [...counts.values()].filter(c => c.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6).map(c => c.e);
+  box.hidden = quickList.length === 0;
+  $('quickPicker').innerHTML = quickList.map((e, i) =>
+    `<button type="button" class="chip" data-q="${i}">${iconFor(e.category, 'expense')} ${esc(e.note || e.category)} <small>${fmt(e.amount)}</small></button>`).join('');
+}
+$('quickPicker').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-q]');
+  if (!b) return;
+  const e = quickList[Number(b.dataset.q)];
+  $('amount').value = e.amount;
+  $('note').value = e.note;
+  form.category = e.category;
+  form.method = e.method || form.method;
+  renderFormPickers();
+});
+
 const LAST_METHOD_KEY = 'expenses.lastMethod';
 function openForm(entry, asCopy) {
   editingId = entry && !asCopy ? entry.id : null;
   $('amount').value = entry ? entry.amount : '';
-  $('date').value = entry && !asCopy ? entry.date : (isCurrentMonth() || asCopy ? today() : `${monthKey(viewYear, viewMonth)}-01`);
+  const inView = isYear() ? viewYear === new Date().getFullYear() : isCurrentMonth();
+  $('date').value = entry && !asCopy ? entry.date
+    : (inView || asCopy ? today() : (isYear() ? `${viewYear}-01-01` : `${monthKey(viewYear, viewMonth)}-01`));
   $('note').value = entry ? entry.note : '';
   form = entry
     ? { type: entry.type, category: entry.category, method: entry.method || '' }
@@ -351,6 +409,7 @@ function openForm(entry, asCopy) {
   $('deleteBtn').hidden = !editingId;
   $('dupBtn').hidden = !editingId;
   $('repeatRow').hidden = !!editingId;
+  renderQuick();
   $('repeat').checked = false;
   renderFormPickers();
   $('dialog').showModal();
@@ -425,6 +484,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStri
 
 // ---------- month navigation & search ----------
 function shiftMonth(delta) {
+  if (isYear()) { viewYear += delta; render(); return; }
   const d = new Date(viewYear, viewMonth + delta, 1);
   viewYear = d.getFullYear(); viewMonth = d.getMonth();
   render();
@@ -432,12 +492,13 @@ function shiftMonth(delta) {
 $('prevMonth').addEventListener('click', () => shiftMonth(-1));
 $('nextMonth').addEventListener('click', () => shiftMonth(1));
 $('search').addEventListener('input', () => render());
+$('periodBtn').addEventListener('click', () => { period = isYear() ? 'month' : 'year'; render(); });
 
 // ---------- settings ----------
 function renderSettings() {
   $('budgetInput').value = settings.budget > 0 ? settings.budget : '';
   $('catList').innerHTML = settings.categories.map((c, i) =>
-    `<li>${c.icon} <span>${esc(c.name)}</span>
+    `<li><button type="button" class="catname" data-edit="${i}">${c.icon} ${esc(c.name)} ✎</button>
       <input class="catbudget" type="number" inputmode="decimal" min="0" step="1" placeholder="No limit" data-bi="${i}" value="${c.budget > 0 ? c.budget : ''}" aria-label="${esc(c.name)} monthly limit">
       <button type="button" data-i="${i}">Remove</button></li>`).join('');
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
@@ -529,6 +590,8 @@ $('catList').addEventListener('input', e => {
   saveSettings(); render();
 });
 $('catList').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { renameCategory(Number(ed.dataset.edit)); return; }
   const b = e.target.closest('button');
   if (!b) return;
   if (settings.categories.length <= 1) { toast('Keep at least one category'); return; }
@@ -536,6 +599,25 @@ $('catList').addEventListener('click', e => {
   saveSettings(); renderSettings();
   toast('Removed. Old entries keep their category.');
 });
+function renameCategory(i) {
+  const cat = settings.categories[i];
+  const name = (prompt('Category name', cat.name) ?? '').trim();
+  if (!name) return;
+  if (name !== cat.name && settings.categories.some(c => c.name.toLowerCase() === name.toLowerCase())) { toast('That category already exists'); return; }
+  const icon = (prompt('Emoji for this category', cat.icon) ?? '').trim() || cat.icon;
+  const old = cat.name;
+  settings.categories = settings.categories.map((c, j) => j === i ? { ...c, name, icon } : c);
+  let moved = 0;
+  if (name !== old) {
+    entries.forEach(e => { if (e.type === 'expense' && e.category === old) { e.category = name; moved++; } });
+    settings.recurring = settings.recurring.map(r => r.type === 'expense' && r.category === old ? { ...r, category: name } : r);
+    if (catFilter === old) catFilter = name;
+    saveEntries();
+  }
+  saveSettings(); renderSettings(); render();
+  toast(name !== old ? `Renamed. ${moved} ${moved === 1 ? 'entry' : 'entries'} updated.` : 'Updated');
+}
+
 $('addCatBtn').addEventListener('click', () => {
   const name = $('newCatName').value.trim();
   const icon = $('newCatIcon').value.trim() || '🏷️';

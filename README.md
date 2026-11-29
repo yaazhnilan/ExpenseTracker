@@ -14,7 +14,10 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - 6-month spending trend
 - Duplicate an entry, and undo a delete
 - Light, dark or automatic theme (⚙︎ Settings)
-- Move between months with ‹ and ›
+- Month and Year views (tap the pill top-left); in Year view tap a month to open it
+- Move between months or years with ‹ and ›
+- Rename categories and change their emoji (existing entries follow)
+- Quick add: one-tap chips for expenses you log often
 - Works fully offline after the first visit
 - Optional monthly limit per category, with warnings when you go over
 - Tap a category in the summary to filter transactions

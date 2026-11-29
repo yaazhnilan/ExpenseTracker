@@ -28,6 +28,7 @@
       <div id="budgetText" class="budget-text"></div>
     </div>
     <button id="settingsBtn" class="gear" aria-label="Settings">⚙︎</button>
+    <button id="periodBtn" class="period" aria-label="Switch between month and year view">Month</button>
   </header>
 
   <main>
@@ -66,6 +67,10 @@
         <button type="button" data-type="expense" aria-pressed="true">Expense</button>
         <button type="button" data-type="income" aria-pressed="false">Income</button>
       </div>
+      <div id="quickBox" hidden>
+        <label>Quick add</label>
+        <div id="quickPicker" class="chips quick"></div>
+      </div>
       <label>Amount (₹)
         <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required>
       </label>
@@ -98,7 +103,7 @@
       </label>
       <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over.</p>
 
-      <label>Expense categories <small>(optional monthly limit per category)</small></label>
+      <label>Expense categories <small>(tap a name to rename · optional monthly limit)</small></label>
       <ul id="catList" class="catlist"></ul>
       <div class="row addcat">
         <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">
