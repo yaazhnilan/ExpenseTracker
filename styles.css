@@ -162,3 +162,16 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .chips.quick .chip small { color: inherit; opacity: .75; }
 [hidden] { display: none !important; }
 .toprow { margin-top: 18px; }
+
+.receipt img { display: block; max-width: 100%; max-height: 160px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 8px; cursor: zoom-in; }
+.viewer { width: min(96vw, 720px); }
+.viewer img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.report-btn { margin-top: 14px; width: 100%; }
+@media print {
+  .fab, .nav, .gear, .period, #search, .backup, .nag, .filterbar button, .report-btn, .toast, dialog, .lock { display: none !important; }
+  body { background: #fff; color: #000; padding: 0; }
+  .top { position: static; background: #fff !important; color: #000; border-bottom: 2px solid #000; }
+  .card, .item { border-color: #ccc; break-inside: avoid; }
+  .bar > span, .colbar, .chart rect { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { max-width: none; }
+}

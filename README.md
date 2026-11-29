@@ -18,6 +18,9 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Move between months or years with ‹ and ›
 - Rename categories and change their emoji (existing entries follow)
 - Quick add: one-tap chips for expenses you log often
+- Attach a receipt photo to any entry (compressed and stored on the phone)
+- Print or save the month/year report as PDF
+- "New version ready" notice with one-tap reload when the app is updated
 - Works fully offline after the first visit
 - Optional monthly limit per category, with warnings when you go over
 - Tap a category in the summary to filter transactions
@@ -31,7 +34,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 3. Open it from the home screen icon. It now works offline.
 
 ## Your data
-Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring.
+Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring. Receipt photos are not included in backups.
 
 ## Run locally
 No build step. Serve the folder with any static server, for example:

@@ -183,6 +183,7 @@ function renderSummary(expenses, spent) {
   if (Object.keys(byMethod).some(m => m !== 'Not set')) {
     html += '<h2 style="margin-top:14px">By payment method</h2>' + barRows(byMethod, spent, m => esc(m));
   }
+  html += `<button type="button" class="secondary report-btn" id="reportBtn">🖨️ Print or save ${isYear() ? 'year' : 'month'} report as PDF</button>`;
   summary.innerHTML = html;
 }
 
@@ -265,6 +266,7 @@ function dailyChart(expenses, days) {
 
 let catFilter = '';
 $('summary').addEventListener('click', e => {
+  if (e.target.closest('#reportBtn')) { printReport(); return; }
   const col = e.target.closest('[data-month]');
   if (col) { period = 'month'; viewMonth = Number(col.dataset.month); catFilter = ''; render(); window.scrollTo(0, 0); return; }
   const row = e.target.closest('[data-filter]');
@@ -306,7 +308,7 @@ function renderList(monthItems) {
     }
     const li = document.createElement('li');
     const inc = e.type === 'income';
-    const meta = [e.method, inc ? 'Income' : ''].filter(Boolean).join(' · ');
+    const meta = [e.method, inc ? 'Income' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
     li.innerHTML = `<button class="item" data-id="${e.id}">
       <span class="icon">${iconFor(e.category, e.type)}</span>
       <span class="info"><div class="cat">${esc(e.category)}</div>
@@ -409,6 +411,9 @@ function openForm(entry, asCopy) {
   $('deleteBtn').hidden = !editingId;
   $('dupBtn').hidden = !editingId;
   $('repeatRow').hidden = !!editingId;
+  pendingReceipt = null;
+  showReceipt(null);
+  if (editingId && entry.hasReceipt) DB.getReceipt(editingId).then(b => { if (b && editingId === entry.id) showReceipt(b); }).catch(() => {});
   renderQuick();
   $('repeat').checked = false;
   renderFormPickers();
@@ -435,9 +440,11 @@ $('form').addEventListener('submit', e => {
   if (!(amount > 0)) return;
   const wasEditing = !!editingId;
   const data = { type: form.type, amount, category: form.category, method: form.method, date: $('date').value, note: $('note').value.trim() };
+  let savedId = editingId;
   if (wasEditing) Object.assign(entries.find(x => x.id === editingId), data);
   else {
     const entry = { id: newId(), created: Date.now(), ...data };
+    savedId = entry.id;
     if ($('repeat').checked) {
       const rule = { id: newId(), ...data, day: Number(data.date.slice(8, 10)), lastMonth: data.date.slice(0, 7) };
       delete rule.date;
@@ -448,6 +455,10 @@ $('form').addEventListener('submit', e => {
     entries.push(entry);
   }
   if (form.method) localStorage.setItem(LAST_METHOD_KEY, form.method);
+  const saved = entries.find(x => x.id === savedId);
+  if (pendingReceipt === 'remove') { saved.hasReceipt = false; queueWrite(() => DB.deleteReceipt(savedId)); }
+  else if (pendingReceipt) { saved.hasReceipt = true; const blob = pendingReceipt; queueWrite(() => DB.putReceipt(savedId, blob)); }
+  pendingReceipt = null;
   saveEntries();
   const [y, m] = data.date.split('-').map(Number);
   viewYear = y; viewMonth = m - 1;
@@ -737,7 +748,7 @@ function restoreJSON(text) {
     const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
     if (!ok || known.has(e.id)) { skipped++; return; }
     entries.push({ type: e.type === 'income' ? 'income' : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
-      amount: round2(Number(e.amount)) });
+      amount: round2(Number(e.amount)), hasReceipt: false }); // photos aren't in backups
     known.add(e.id); added++;
   });
   const s = data.settings || {};
@@ -786,9 +797,72 @@ function toast(msg, actionLabel, action) {
   toastTimer = setTimeout(() => { t.hidden = true; }, actionLabel ? 5000 : 2800);
 }
 
-// ---------- offline ----------
+// ---------- receipts ----------
+let pendingReceipt = null; // Blob to save, 'remove', or null (no change)
+let receiptBlob = null, receiptUrl = '';
+function showReceipt(blob) {
+  receiptBlob = blob;
+  if (receiptUrl) URL.revokeObjectURL(receiptUrl);
+  receiptUrl = blob ? URL.createObjectURL(blob) : '';
+  $('receiptThumb').hidden = !blob;
+  if (blob) $('receiptThumb').src = receiptUrl; else $('receiptThumb').removeAttribute('src');
+  $('receiptView').hidden = !blob;
+  $('receiptRemove').hidden = !blob;
+  $('receiptPick').firstChild.textContent = blob ? '📷 Replace' : '📷 Add photo';
+}
+// Shrink photos so the database stays small (max 1280px, JPEG).
+async function compressImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.72));
+  } finally { URL.revokeObjectURL(url); }
+}
+$('receiptFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const blob = await compressImage(file);
+    pendingReceipt = blob;
+    showReceipt(blob);
+  } catch { toast('Could not read that photo'); }
+});
+$('receiptRemove').addEventListener('click', () => { pendingReceipt = 'remove'; showReceipt(null); });
+const openViewer = () => { if (!receiptUrl) return; $('viewerImg').src = receiptUrl; $('viewer').showModal(); };
+$('receiptView').addEventListener('click', openViewer);
+$('receiptThumb').addEventListener('click', openViewer);
+// Remove photos whose entry no longer exists (deleted entries are kept until the next start so Undo works).
+async function cleanupReceipts() {
+  const ids = new Set(entries.map(e => e.id));
+  for (const id of await DB.receiptIds()) if (!ids.has(id)) await DB.deleteReceipt(id);
+}
+
+// ---------- printable report ----------
+function printReport() {
+  const prev = document.title;
+  const label = isYear() ? String(viewYear) : new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  document.title = `Expense report - ${label}`;
+  window.print();
+  setTimeout(() => { document.title = prev; }, 1000);
+}
+
+// ---------- offline + update notice ----------
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) toast('A new version is ready', 'Reload', () => location.reload());
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // check for a new version whenever the app comes back to the foreground
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  });
 }
 
 function renderStorageInfo() {
@@ -808,4 +882,5 @@ function renderStorageInfo() {
   const autoAdded = applyRecurring();
   render();
   if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
+  cleanupReceipts().catch(() => {});
 })();

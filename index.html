@@ -84,6 +84,15 @@
       <label>Note
         <input id="note" type="text" maxlength="100" placeholder="Optional">
       </label>
+      <label>Receipt</label>
+      <div class="receipt">
+        <img id="receiptThumb" alt="Receipt photo" hidden>
+        <div class="row">
+          <label class="secondary filebtn" id="receiptPick">📷 Add photo<input id="receiptFile" type="file" accept="image/*" capture="environment" hidden></label>
+          <button type="button" id="receiptView" class="secondary" hidden>View</button>
+          <button type="button" id="receiptRemove" class="danger" hidden>Remove</button>
+        </div>
+      </div>
       <label class="check" id="repeatRow"><input id="repeat" type="checkbox"> Repeat every month on this day</label>
       <div class="row actions">
         <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
@@ -130,6 +139,10 @@
         <button type="submit" class="primary">Done</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="viewer" class="viewer">
+    <form method="dialog"><img id="viewerImg" alt="Receipt photo"><div class="row actions"><span class="spacer"></span><button class="primary">Close</button></div></form>
   </dialog>
 
   <div id="toast" class="toast" hidden><span id="toastMsg"></span><button id="toastAction" type="button" hidden></button></div>
