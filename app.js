@@ -22,6 +22,12 @@ const SAVING_CATEGORIES = [
   { name: 'Gold', icon: '🪙' },
   { name: 'Other savings', icon: '🐷' },
 ];
+const TRANSFER_CATEGORIES = [
+  { name: 'Credit card bill', icon: '💳' },
+  { name: 'Between my accounts', icon: '🔁' },
+  { name: 'Cash withdrawal', icon: '🏧' },
+  { name: 'Other transfer', icon: '↔️' },
+];
 const NEED_DEFAULTS = ['Food', 'Transport', 'Bills', 'Health', 'Rent', 'Groceries', 'Medical', 'Education'];
 const kindOf = name => { const c = settings.categories.find(c => c.name === name); return (c && c.kind) || (NEED_DEFAULTS.includes(name) ? 'need' : 'want'); };
 const METHODS = ['Cash', 'UPI', 'Card'];
@@ -37,7 +43,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [] };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [] };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -76,6 +82,7 @@ async function loadData() {
 
 function goalCats() { return settings.goals.map(g => ({ name: g.name, icon: g.icon || '🎯' })); }
 function iconFor(name, type) {
+  if (type === 'transfer') { const c = TRANSFER_CATEGORIES.find(c => c.name === name); return c ? c.icon : '↔️'; }
   if (type === 'saving') { const c = [...goalCats(), ...SAVING_CATEGORIES].find(c => c.name === name); return c ? c.icon : '🐷'; }
   const list = type === 'income' ? INCOME_CATEGORIES : settings.categories;
   const c = list.find(c => c.name === name) || INCOME_CATEGORIES.find(c => c.name === name) || DEFAULT_CATEGORIES.find(c => c.name === name);
@@ -167,6 +174,7 @@ function render() {
   renderBudget(spent);
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
   renderGoals();
+  renderAnnual();
   renderList(monthItems);
   renderStorageInfo();
   renderBackupNag();
@@ -347,14 +355,14 @@ function renderList(monthItems) {
       list.appendChild(li);
     }
     const li = document.createElement('li');
-    const inc = e.type === 'income', sav = e.type === 'saving';
-    const meta = [e.method, inc ? 'Income' : '', sav ? 'Savings' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
+    const inc = e.type === 'income', sav = e.type === 'saving', tr = e.type === 'transfer';
+    const meta = [e.method, inc ? 'Income' : '', sav ? 'Savings' : '', tr ? 'Transfer · not counted' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
     li.innerHTML = `<button class="item" data-id="${e.id}">
       <span class="icon">${iconFor(e.category, e.type)}</span>
       <span class="info"><div class="cat">${esc(e.category)}</div>
         ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
         ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span>
-      <span class="amt${inc ? ' income' : sav ? ' saving' : ''}">${inc ? '+' : sav ? '→ ' : ''}${fmt(e.amount)}</span></button>`;
+      <span class="amt${inc ? ' income' : sav ? ' saving' : tr ? ' transfer' : ''}">${inc ? '+' : sav ? '→ ' : tr ? '↔ ' : ''}${fmt(e.amount)}</span></button>`;
     list.appendChild(li);
   });
   const empty = $('empty');
@@ -378,7 +386,10 @@ function esc(s) {
 let editingId = null;
 let form = { type: 'expense', category: '', method: '' };
 
-function catsFor(type) { return type === 'income' ? INCOME_CATEGORIES : type === 'saving' ? [...goalCats(), ...SAVING_CATEGORIES] : settings.categories; }
+function catsFor(type) {
+  return type === 'income' ? INCOME_CATEGORIES : type === 'saving' ? [...goalCats(), ...SAVING_CATEGORIES]
+    : type === 'transfer' ? TRANSFER_CATEGORIES : settings.categories;
+}
 
 function renderFormPickers() {
   [...$('typeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.type === form.type));
@@ -389,8 +400,8 @@ function renderFormPickers() {
     `<button type="button" class="chip" data-cat="${esc(c.name)}" aria-pressed="${c.name === form.category}">${c.icon} ${esc(c.name)}</button>`).join('');
   $('methodPicker').innerHTML = METHODS.map(m =>
     `<button type="button" class="chip" data-method="${m}" aria-pressed="${m === form.method}">${m}</button>`).join('');
-  $('methodPicker').previousElementSibling.textContent = form.type === 'income' ? 'Received via' : form.type === 'saving' ? 'Paid from' : 'Paid with';
-  $('catPicker').previousElementSibling.textContent = form.type === 'saving' ? 'Goal or investment' : 'Category';
+  $('methodPicker').previousElementSibling.textContent = form.type === 'income' ? 'Received via' : form.type === 'saving' || form.type === 'transfer' ? 'Paid from' : 'Paid with';
+  $('catPicker').previousElementSibling.textContent = form.type === 'saving' ? 'Goal or investment' : form.type === 'transfer' ? 'Transfer type' : 'Category';
 }
 $('typeSeg').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -531,7 +542,16 @@ $('form').addEventListener('submit', e => {
   viewYear = y; viewMonth = m - 1;
   $('dialog').close();
   render();
-  toast(wasEditing ? 'Saved' : ({ income: 'Income added', saving: 'Savings added' }[data.type] || 'Expense added'));
+  toast(wasEditing ? 'Saved' : ({ income: 'Income added', saving: 'Savings added', transfer: 'Transfer added (not counted as spending)' }[data.type] || 'Expense added'));
+  if (!wasEditing && data.type === 'expense' && /credit\s*card|card\s*bill|cc\s*bill/i.test(`${data.note} ${data.category}`)) {
+    const id = savedId;
+    setTimeout(() => toast('Paying a card bill? Mark it as a Transfer so it isn\'t counted twice.', 'Make transfer', () => {
+      const x = entries.find(y => y.id === id);
+      if (!x) return;
+      x.type = 'transfer'; x.category = 'Credit card bill';
+      saveEntries(); render(); toast('Changed to a transfer');
+    }), 300);
+  }
   if (!wasEditing && data.type === 'saving') { const g = settings.goals.find(g => g.name === data.category); if (g && goalSaved(g) >= g.target) setTimeout(() => toast(`🎉 Goal reached: ${g.name}!`), 1500); }
   if (!wasEditing && data.type === 'expense') budgetAlert(data.category);
 });
@@ -778,7 +798,7 @@ $('importFile').addEventListener('change', async e => {
     const amount = round2(parseFloat(get(r, 'amount')));
     const id = get(r, 'id') || newId();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0) || known.has(id)) { skipped++; return; }
-    const type = ['income', 'saving'].includes(get(r, 'type')) ? get(r, 'type') : 'expense';
+    const type = ['income', 'saving', 'transfer'].includes(get(r, 'type')) ? get(r, 'type') : 'expense';
     const category = get(r, 'category') || (type === 'income' ? 'Other income' : type === 'saving' ? 'Other savings' : 'Other');
     if (type === 'expense' && !settings.categories.some(c => c.name === category)) {
       settings.categories = [...settings.categories, { name: category, icon: iconFor(category, 'expense') }];
@@ -831,7 +851,7 @@ async function restoreJSON(text) {
   data.entries.forEach(e => {
     const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
     if (!ok || known.has(e.id)) { skipped++; return; }
-    entries.push({ type: ['income', 'saving'].includes(e.type) ? e.type : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
+    entries.push({ type: ['income', 'saving', 'transfer'].includes(e.type) ? e.type : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
       amount: round2(Number(e.amount)), hasReceipt: false }); // set below if the backup has the photo
     known.add(e.id); added++;
   });
@@ -850,6 +870,7 @@ async function restoreJSON(text) {
     categories: cats,
     recurring: [...settings.recurring, ...(s.recurring || []).filter(r => !recIds.has(r.id))],
     goals: [...settings.goals, ...(s.goals || []).filter(g => !settings.goals.some(x => x.id === g.id))],
+    annual: [...settings.annual, ...(s.annual || []).filter(a => !settings.annual.some(x => x.id === a.id))],
   };
   // receipt photos (backups from version 2 on)
   let photos = 0;
@@ -984,6 +1005,11 @@ function insights(expenses, spent, days, daysSoFar) {
     const perMonth = rules.reduce((s, r) => s + r.amount * ({ daily: 30.4, weekly: 4.35 }[r.freq] || 1), 0);
     out.push(`🔁 Repeating expenses cost about <b>${fmt(Math.round(perMonth))}/month</b> (${rules.length} ${rules.length === 1 ? 'item' : 'items'}). Worth reviewing now and then.`);
   }
+  // upcoming yearly expense
+  if (cur && settings.annual.length) {
+    const next = settings.annual.filter(a => monthsAway(a.month) <= 1).sort((a, b) => monthsAway(a.month) - monthsAway(b.month))[0];
+    if (next) out.push(`📅 <b>${esc(next.name)}</b> (${fmt(next.amount)}) is due ${monthsAway(next.month) === 0 ? 'this month' : 'next month'}. Make sure the money is set aside.`);
+  }
   // biggest expense
   const oneOff = expenses.filter(e => !e.recurringId && !/rent|emi/i.test(e.note || ''));
   if (oneOff.length >= 3) {
@@ -996,6 +1022,76 @@ function insights(expenses, spent, days, daysSoFar) {
   if (!out.length) return '';
   return `<h2 style="margin-top:14px">Insights</h2><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
+
+// ---------- yearly expenses (sinking funds) ----------
+const MONTHS = [...Array(12)].map((_, i) => new Date(2000, i, 1).toLocaleDateString('en-IN', { month: 'long' }));
+function monthsAway(dueMonth) { // 0 = due this month
+  const now = new Date().getMonth() + 1;
+  return (dueMonth - now + 12) % 12;
+}
+function annualMonthly() { return settings.annual.reduce((s, a) => s + a.amount, 0) / 12; }
+function renderAnnual() {
+  const list = [...settings.annual].sort((a, b) => monthsAway(a.month) - monthsAway(b.month));
+  let html = `<div class="goals-head"><h2 style="margin:0">Yearly expenses</h2><button type="button" id="newAnnualBtn">+ Add</button></div>`;
+  if (!list.length) {
+    html += `<p class="hint small">Add big once-a-year costs (insurance, school fees, vehicle service, festivals). The app tells you how much to put aside each month so they don't hit one month's budget.</p>`;
+    $('annual').innerHTML = html;
+    return;
+  }
+  const total = list.reduce((s, a) => s + a.amount, 0);
+  html += `<div class="annual-sum">
+    <div class="stat"><div class="k">Total per year</div><div class="v">${fmt(total)}</div></div>
+    <div class="stat"><div class="k">Set aside / month</div><div class="v">${fmt(Math.ceil(total / 12))}</div></div></div>`;
+  list.forEach(a => {
+    const away = monthsAway(a.month);
+    const due = away === 0 ? 'Due this month' : away === 1 ? 'Due next month' : `Due in ${MONTHS[a.month - 1]} (${away} months)`;
+    // how much should already be set aside: the months since it was last due
+    const shouldHave = away === 0 ? a.amount : Math.round(a.amount * (12 - away) / 12);
+    html += `<button type="button" class="annual-item${away <= 1 ? ' soon' : ''}" data-annual="${a.id}">
+      <span style="font-size:20px">${a.icon || '📅'}</span>
+      <span class="n">${esc(a.name)}<div class="d">${due} · ${fmt(Math.ceil(a.amount / 12))}/month · aim to have ${fmt(shouldHave)} set aside now</div></span>
+      <strong>${fmt(a.amount)}</strong></button>`;
+  });
+  $('annual').innerHTML = html;
+}
+let editingAnnual = null;
+$('annualMonth').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+function openAnnual(a) {
+  editingAnnual = a ? a.id : null;
+  $('annualTitle').textContent = a ? 'Edit yearly expense' : 'Yearly expense';
+  $('annualName').value = a ? a.name : '';
+  $('annualIcon').value = a ? (a.icon || '') : '';
+  $('annualAmount').value = a ? a.amount : '';
+  $('annualMonth').value = a ? a.month : ((new Date().getMonth() + 6) % 12) + 1;
+  $('annualDelete').hidden = !a;
+  $('annualDialog').showModal();
+}
+$('annual').addEventListener('click', e => {
+  if (e.target.closest('#newAnnualBtn')) { openAnnual(null); return; }
+  const b = e.target.closest('[data-annual]');
+  if (b) openAnnual(settings.annual.find(a => a.id === b.dataset.annual));
+});
+$('annualCancel').addEventListener('click', () => $('annualDialog').close());
+$('annualForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('annualName').value.trim();
+  const amount = round2(parseFloat($('annualAmount').value));
+  if (!name || !(amount > 0)) return;
+  const data = { name, icon: $('annualIcon').value.trim() || '📅', amount, month: Number($('annualMonth').value) };
+  settings.annual = editingAnnual
+    ? settings.annual.map(a => a.id === editingAnnual ? { ...a, ...data } : a)
+    : [...settings.annual, { id: newId(), ...data }];
+  saveSettings();
+  $('annualDialog').close();
+  render();
+  toast(editingAnnual ? 'Updated' : 'Added. Tip: make a monthly Saving repeat for the set-aside amount.');
+});
+$('annualDelete').addEventListener('click', () => {
+  settings.annual = settings.annual.filter(a => a.id !== editingAnnual);
+  saveSettings();
+  $('annualDialog').close();
+  render();
+});
 
 // ---------- goals ----------
 const goalSaved = g => round2((g.start || 0) + entries.filter(e => e.type === 'saving' && e.category === g.name).reduce((s, e) => s + e.amount, 0));

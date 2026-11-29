@@ -36,6 +36,9 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - **Safe to spend per day**: what's left of your budget (or of 80% of income) divided by the days left in the month
 - **Insights**: categories above your 3-month usual, spending pace for the month, total of repeating expenses, biggest one-off expense, and over-budget alerts
 
+- **Transfers** (credit card bill, between your accounts, cash withdrawal) are recorded but never counted as spending or income, so card purchases aren't counted twice. The app nudges you if an expense looks like a card bill
+- **Yearly expenses** planner (insurance, school fees, festivals): total per year, how much to set aside each month, how much you should have saved by now, and a heads-up when one is due
+
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
 2. Android: tap ⋮ → **Add to Home screen** / **Install app**.

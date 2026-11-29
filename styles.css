@@ -208,3 +208,15 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .insights li { background: var(--bg); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; line-height: 1.45; }
 .stats { flex-wrap: wrap; }
 .stat { min-width: 30%; }
+
+.item .amt.transfer { color: var(--muted); }
+#typeSeg button { padding: 9px 4px; font-size: 14px; }
+form select { display: block; width: 100%; margin-top: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 17px; }
+.annual-sum { display: flex; gap: 10px; margin: 10px 0 4px; }
+.annual-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0;
+  border-bottom: 1px solid var(--line); color: inherit; font: inherit; padding: 10px 0; cursor: pointer; }
+.annual-item:last-child { border-bottom: 0; }
+.annual-item .n { flex: 1; }
+.annual-item .d { font-size: 12px; color: var(--muted); }
+.annual-item.soon .d { color: var(--warn); font-weight: 600; }

@@ -38,6 +38,7 @@
     </div>
     <section id="summary" class="card"></section>
     <section id="goals" class="card"></section>
+    <section id="annual" class="card"></section>
     <section>
       <div class="list-head">
         <h2>Transactions</h2>
@@ -68,6 +69,7 @@
         <button type="button" data-type="expense" aria-pressed="true">Expense</button>
         <button type="button" data-type="income" aria-pressed="false">Income</button>
         <button type="button" data-type="saving" aria-pressed="false">Saving</button>
+        <button type="button" data-type="transfer" aria-pressed="false">Transfer</button>
       </div>
       <div id="quickBox" hidden>
         <label>Quick add</label>
@@ -148,6 +150,30 @@
       <div class="row actions">
         <span class="spacer"></span>
         <button type="submit" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="annualDialog">
+    <form id="annualForm" method="dialog">
+      <h2 id="annualTitle">Yearly expense</h2>
+      <label>Name
+        <input id="annualName" type="text" maxlength="30" required placeholder="Car insurance, School fees, Diwali…">
+      </label>
+      <label>Emoji
+        <input id="annualIcon" type="text" maxlength="4" placeholder="📅">
+      </label>
+      <label>Amount per year (₹)
+        <input id="annualAmount" type="number" inputmode="decimal" min="1" step="1" required>
+      </label>
+      <label>Due in
+        <select id="annualMonth"></select>
+      </label>
+      <div class="row actions">
+        <button type="button" id="annualDelete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="annualCancel" class="secondary">Cancel</button>
+        <button type="submit" class="primary">Save</button>
       </div>
     </form>
   </dialog>
