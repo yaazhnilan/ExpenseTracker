@@ -136,3 +136,21 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .trend .col.cur .colbar { opacity: 1; }
 .trend .lbl { font-size: 11px; color: var(--muted); }
 .trend .val { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+.nag { display: flex; align-items: center; gap: 12px; background: var(--brand-soft); border: 1px solid var(--brand);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; font-size: 14px; }
+.nag[hidden] { display: none; }
+.nag span { flex: 1; }
+.nag .primary { padding: 8px 12px; white-space: nowrap; }
+.filterbar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 14px; }
+.filterbar[hidden] { display: none; }
+.filterbar span { flex: 1; background: var(--brand-soft); border-radius: 999px; padding: 6px 12px; }
+.filterbar button { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; }
+.cat-row.tap { cursor: pointer; border-radius: 8px; }
+.cat-row.tap:active { background: var(--bg); }
+.cat-row.over strong, .cat-row.over .lim { color: var(--danger); }
+.cat-row.over .bar > span { background: var(--danger); }
+.cat-row.near .bar > span { background: var(--warn); }
+.cat-row .lim { font-size: 12px; color: var(--muted); font-weight: 400; }
+.catlist .catbudget { width: 96px; flex: none; margin: 0; padding: 6px 8px; font-size: 14px; }
+.row .primary, .row .secondary { flex: none; }

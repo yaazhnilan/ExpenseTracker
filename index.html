@@ -31,23 +31,30 @@
   </header>
 
   <main>
+    <div id="backupNag" class="nag" hidden>
+      <span id="backupNagText"></span>
+      <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
+    </div>
     <section id="summary" class="card"></section>
     <section>
       <div class="list-head">
         <h2>Transactions</h2>
       </div>
       <input id="search" class="search" type="search" placeholder="Search all months: note, category, amount…">
+      <div id="filterBar" class="filterbar" hidden><span id="filterText"></span><button id="clearFilter" type="button">✕ Clear</button></div>
       <ul id="list" class="list"></ul>
       <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
     </section>
     <section class="card backup">
       <h2>Backup</h2>
-      <p class="hint">Your data is stored only on this phone. Export a CSV now and then to keep it safe.</p>
+      <p class="hint">Your data is stored only on this phone. A full backup saves everything (entries, budgets, categories, recurring, theme) in one file you can restore on any phone.</p>
       <p id="storageInfo" class="hint small" style="margin:-6px 0 12px"></p>
       <div class="row">
+        <button id="backupBtn" class="primary">Full backup</button>
+        <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.csv,text/csv" hidden></label>
         <button id="exportBtn" class="secondary">Export CSV</button>
-        <label class="secondary filebtn">Import CSV<input id="importFile" type="file" accept=".csv,text/csv" hidden></label>
       </div>
+      <p class="hint small">Restore accepts a full backup (.json) or a CSV. Entries you already have are skipped. CSV is handy for opening in a spreadsheet.</p>
     </section>
   </main>
 
@@ -91,7 +98,7 @@
       </label>
       <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over.</p>
 
-      <label>Expense categories</label>
+      <label>Expense categories <small>(optional monthly limit per category)</small></label>
       <ul id="catList" class="catlist"></ul>
       <div class="row addcat">
         <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">

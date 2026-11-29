@@ -127,6 +127,7 @@ function render() {
   renderSummary(expenses, spent);
   renderList(monthItems);
   renderStorageInfo();
+  renderBackupNag();
 }
 
 function renderBudget(spent) {
@@ -166,13 +167,32 @@ function renderSummary(expenses, spent) {
   // by category
   const byCat = {};
   expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
-  html += '<h2 style="margin-top:14px">By category</h2>' + barRows(byCat, spent, c => iconFor(c, 'expense') + ' ' + esc(c));
+  html += '<h2 style="margin-top:14px">By category <small style="text-transform:none;letter-spacing:0;font-weight:400">· tap to filter</small></h2>' + categoryRows(byCat, spent);
 
   // by payment method
   if (Object.keys(byMethod).some(m => m !== 'Not set')) {
     html += '<h2 style="margin-top:14px">By payment method</h2>' + barRows(byMethod, spent, m => esc(m));
   }
   summary.innerHTML = html;
+}
+
+function catBudget(name) {
+  const c = settings.categories.find(c => c.name === name);
+  return c && c.budget > 0 ? c.budget : 0;
+}
+function categoryRows(byCat, total) {
+  // include categories that have a limit even if nothing is spent yet
+  settings.categories.forEach(c => { if (c.budget > 0 && !(c.name in byCat)) byCat[c.name] = 0; });
+  return Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, amt]) => {
+    const lim = catBudget(c);
+    const pct = lim ? Math.min(100, Math.round(amt / lim * 100)) : (total ? Math.round(amt / total * 100) : 0);
+    const state = lim && amt > lim ? ' over' : lim && amt >= lim * 0.8 ? ' near' : '';
+    const sub = lim
+      ? `<small class="lim">${amt > lim ? 'over by ' + fmt(round2(amt - lim)) : 'of ' + fmt(lim)}</small>`
+      : `<small style="color:var(--muted)">${pct}%</small>`;
+    return `<div class="cat-row tap${state}" data-filter="${esc(c)}"><span>${iconFor(c, 'expense')} ${esc(c)} ${sub}</span>
+      <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
+  }).join('');
 }
 
 function barRows(map, total, label) {
@@ -219,6 +239,16 @@ function dailyChart(expenses, days) {
     <line x1="0" x2="${W}" y1="${top + chartH}" y2="${top + chartH}"/>${bars}${labels}</svg>`;
 }
 
+let catFilter = '';
+$('summary').addEventListener('click', e => {
+  const row = e.target.closest('[data-filter]');
+  if (!row) return;
+  catFilter = catFilter === row.dataset.filter ? '' : row.dataset.filter;
+  render();
+  if (catFilter) $('search').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('clearFilter').addEventListener('click', () => { catFilter = ''; render(); });
+
 function renderList(monthItems) {
   const q = $('search').value.trim().toLowerCase();
   let items;
@@ -227,6 +257,12 @@ function renderList(monthItems) {
       .some(f => (f || '').toLowerCase().includes(q)));
   } else {
     items = monthItems;
+  }
+  if (catFilter) items = items.filter(e => e.category === catFilter);
+  $('filterBar').hidden = !catFilter;
+  if (catFilter) {
+    const sum = items.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+    $('filterText').textContent = `${iconFor(catFilter, 'expense')} ${catFilter} · ${fmt(round2(sum))}`;
   }
   items = [...items].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
 
@@ -359,10 +395,16 @@ $('form').addEventListener('submit', e => {
   $('dialog').close();
   render();
   toast(wasEditing ? 'Saved' : (data.type === 'income' ? 'Income added' : 'Expense added'));
-  if (!wasEditing && data.type === 'expense') budgetAlert();
+  if (!wasEditing && data.type === 'expense') budgetAlert(data.category);
 });
 
-function budgetAlert() {
+function budgetAlert(category) {
+  const lim = catBudget(category);
+  if (lim) {
+    const catSpent = entries.filter(e => e.type === 'expense' && e.category === category && e.date.startsWith(monthKey(viewYear, viewMonth)))
+      .reduce((s, e) => s + e.amount, 0);
+    if (catSpent > lim) { toast(`⚠️ ${category} is over its limit by ${fmt(round2(catSpent - lim))}`); return; }
+  }
   if (!(settings.budget > 0) || !isCurrentMonth()) return;
   const spent = entries.filter(e => e.type === 'expense' && e.date.startsWith(monthKey(viewYear, viewMonth))).reduce((s, e) => s + e.amount, 0);
   if (spent > settings.budget) toast(`⚠️ Over budget by ${fmt(round2(spent - settings.budget))}`);
@@ -395,7 +437,9 @@ $('search').addEventListener('input', () => render());
 function renderSettings() {
   $('budgetInput').value = settings.budget > 0 ? settings.budget : '';
   $('catList').innerHTML = settings.categories.map((c, i) =>
-    `<li>${c.icon} <span>${esc(c.name)}</span><button type="button" data-i="${i}">Remove</button></li>`).join('');
+    `<li>${c.icon} <span>${esc(c.name)}</span>
+      <input class="catbudget" type="number" inputmode="decimal" min="0" step="1" placeholder="No limit" data-bi="${i}" value="${c.budget > 0 ? c.budget : ''}" aria-label="${esc(c.name)} monthly limit">
+      <button type="button" data-i="${i}">Remove</button></li>`).join('');
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
   $('recList').innerHTML = settings.recurring.map(r =>
     `<li>${iconFor(r.category, r.type)} <span>${esc(r.note || r.category)} · ${r.type === 'income' ? '+' : ''}${fmt(r.amount)}
@@ -477,6 +521,13 @@ $('budgetInput').addEventListener('input', () => {
   settings.budget = v > 0 ? round2(v) : 0;
   saveSettings(); render();
 });
+$('catList').addEventListener('input', e => {
+  const inp = e.target.closest('[data-bi]');
+  if (!inp) return;
+  const v = parseFloat(inp.value);
+  settings.categories = settings.categories.map((c, i) => i === Number(inp.dataset.bi) ? { ...c, budget: v > 0 ? round2(v) : 0 } : c);
+  saveSettings(); render();
+});
 $('catList').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -516,6 +567,7 @@ $('exportBtn').addEventListener('click', () => {
   a.download = `expenses-${today()}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  markBackedUp();
   toast(`Exported ${entries.length} entries`);
 });
 
@@ -542,7 +594,9 @@ $('importFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  const rows = parseCSV((await file.text()).replace(/^﻿/, ''));
+  const text = await file.text();
+  if (/\.json$/i.test(file.name) || text.trim().startsWith('{')) { restoreJSON(text); return; }
+  const rows = parseCSV(text.replace(/^﻿/, ''));
   const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
   const col = n => head.indexOf(n);
   const get = (r, n) => (col(n) >= 0 ? (r[col(n)] || '') : '').trim();
@@ -567,6 +621,75 @@ $('importFile').addEventListener('change', async e => {
   render();
   toast(`Imported ${added}${skipped ? `, skipped ${skipped} (duplicates or invalid)` : ''}`);
 });
+
+// ---------- full backup (JSON) ----------
+function download(name, content, type) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function markBackedUp() {
+  try { localStorage.setItem('expenses.lastBackup', String(Date.now())); } catch {}
+  renderBackupNag();
+}
+function fullBackup() {
+  const { pinHash, pinSalt, ...safeSettings } = settings; // never put the PIN in a file
+  const data = { app: 'expense-tracker', version: 1, exportedAt: new Date().toISOString(), settings: safeSettings, entries };
+  download(`expense-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  markBackedUp();
+  toast(`Backed up ${entries.length} entries and settings`);
+}
+$('backupBtn').addEventListener('click', fullBackup);
+$('nagBackupBtn').addEventListener('click', fullBackup);
+
+function restoreJSON(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { toast('That file is not a valid backup'); return; }
+  if (!data || data.app !== 'expense-tracker' || !Array.isArray(data.entries)) { toast('That file is not an Expense Tracker backup'); return; }
+  const known = new Set(entries.map(x => x.id));
+  let added = 0, skipped = 0;
+  data.entries.forEach(e => {
+    const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
+    if (!ok || known.has(e.id)) { skipped++; return; }
+    entries.push({ type: e.type === 'income' ? 'income' : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
+      amount: round2(Number(e.amount)) });
+    known.add(e.id); added++;
+  });
+  const s = data.settings || {};
+  // Merge settings: budget/theme from the backup, union of categories and recurring rules. PIN is kept as is.
+  const cats = [...settings.categories];
+  (s.categories || []).forEach(c => {
+    const i = cats.findIndex(x => x.name === c.name);
+    if (i < 0) cats.push(c); else if (c.budget > 0 && !(cats[i].budget > 0)) cats[i] = { ...cats[i], budget: c.budget };
+  });
+  const recIds = new Set(settings.recurring.map(r => r.id));
+  settings = {
+    ...settings,
+    budget: s.budget > 0 ? s.budget : settings.budget,
+    theme: s.theme || settings.theme,
+    categories: cats,
+    recurring: [...settings.recurring, ...(s.recurring || []).filter(r => !recIds.has(r.id))],
+  };
+  saveEntries(); saveSettings(); applyTheme();
+  applyRecurring();
+  render();
+  toast(`Restored ${added} entries${skipped ? `, skipped ${skipped} already here` : ''}, plus settings`);
+}
+
+const WEEK = 7 * 24 * 3600 * 1000;
+function renderBackupNag() {
+  let last = 0;
+  try { last = Number(localStorage.getItem('expenses.lastBackup')) || 0; } catch {}
+  const due = entries.length >= 5 && Date.now() - last > WEEK;
+  $('backupNag').hidden = !due;
+  if (due) {
+    const days = last ? Math.floor((Date.now() - last) / 86400000) : 0;
+    $('backupNagText').textContent = last ? `Last backup was ${days} days ago.` : `You haven't backed up yet.`;
+  }
+}
 
 // ---------- toast ----------
 let toastTimer;

@@ -16,7 +16,10 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Light, dark or automatic theme (⚙︎ Settings)
 - Move between months with ‹ and ›
 - Works fully offline after the first visit
-- Back up by exporting a CSV, and restore by importing it (duplicates are skipped)
+- Optional monthly limit per category, with warnings when you go over
+- Tap a category in the summary to filter transactions
+- Full backup to one .json file (entries plus budgets, categories, recurring and theme) and restore on any phone; CSV export for spreadsheets
+- Reminder banner when your last backup is over a week old
 
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
@@ -25,7 +28,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 3. Open it from the home screen icon. It now works offline.
 
 ## Your data
-Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. The CSV holds your entries; recurring rules, budget, categories and PIN are settings and need to be set again on a new phone.
+Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring.
 
 ## Run locally
 No build step. Serve the folder with any static server, for example:
