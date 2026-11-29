@@ -26,11 +26,44 @@ const round2 = n => Math.round(n * 100) / 100;
 function loadJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
-let entries = loadJSON(STORE_KEY, []).map(e => ({ type: 'expense', method: '', ...e }));
-let settings = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', ...loadJSON(SETTINGS_KEY, {}) };
-const saveEntries = () => localStorage.setItem(STORE_KEY, JSON.stringify(entries));
-const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+// Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
+// and write changes through to the database in order.
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '' };
+let entries = [];
+let settings = { ...DEFAULT_SETTINGS };
+let writeChain = Promise.resolve();
+function queueWrite(fn) {
+  writeChain = writeChain.then(fn).catch(err => { console.error(err); toast('⚠️ Could not save to the database'); });
+  return writeChain;
+}
+const saveEntries = () => { const snap = entries.map(e => ({ ...e })); return queueWrite(() => DB.replaceEntries(snap)); };
+const saveSettings = () => { const snap = JSON.parse(JSON.stringify(settings)); return queueWrite(() => DB.set('settings', snap)); };
+let persisted = false;
+
+async function loadData() {
+  let list = await DB.allEntries();
+  let saved = await DB.get('settings');
+  // One-time move from the old localStorage format.
+  const oldEntries = loadJSON(STORE_KEY, null);
+  const oldSettings = loadJSON(SETTINGS_KEY, null);
+  if (!list.length && !saved && (oldEntries || oldSettings)) {
+    list = (oldEntries || []).map(e => ({ type: 'expense', method: '', ...e }));
+    saved = oldSettings || {};
+    await DB.replaceEntries(list);
+    await DB.set('settings', saved);
+    // Keep a copy under a new key for safety, and remove the live keys.
+    try {
+      if (oldEntries) localStorage.setItem(STORE_KEY + '.migrated', JSON.stringify(oldEntries));
+      if (oldSettings) localStorage.setItem(SETTINGS_KEY + '.migrated', JSON.stringify(oldSettings));
+      localStorage.removeItem(STORE_KEY); localStorage.removeItem(SETTINGS_KEY);
+    } catch {}
+  }
+  entries = list.map(e => ({ type: 'expense', method: '', ...e }));
+  settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+  if (navigator.storage && navigator.storage.persist) {
+    try { persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
+  }
+}
 
 function iconFor(name, type) {
   const list = type === 'income' ? INCOME_CATEGORIES : settings.categories;
@@ -43,7 +76,6 @@ function applyTheme() {
   if (settings.theme === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', settings.theme);
 }
-applyTheme();
 
 // ---------- date helpers (local time, YYYY-MM-DD) ----------
 const pad = n => String(n).padStart(2, '0');
@@ -94,6 +126,7 @@ function render() {
   renderBudget(spent);
   renderSummary(expenses, spent);
   renderList(monthItems);
+  renderStorageInfo();
 }
 
 function renderBudget(spent) {
@@ -553,7 +586,21 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 
-showLock();
-const autoAdded = applyRecurring();
-render();
-if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
+function renderStorageInfo() {
+  $('storageInfo').textContent = `Saved in the on-device database (IndexedDB) · ${entries.length} ${entries.length === 1 ? "entry" : "entries"}` +
+    (persisted ? ' · protected from automatic cleanup' : '');
+}
+
+(async () => {
+  try {
+    await loadData();
+  } catch (err) {
+    console.error(err);
+    toast('⚠️ Could not open the database');
+  }
+  applyTheme();
+  showLock();
+  const autoAdded = applyRecurring();
+  render();
+  if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
+})();

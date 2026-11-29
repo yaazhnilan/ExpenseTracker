@@ -43,6 +43,7 @@
     <section class="card backup">
       <h2>Backup</h2>
       <p class="hint">Your data is stored only on this phone. Export a CSV now and then to keep it safe.</p>
+      <p id="storageInfo" class="hint small" style="margin:-6px 0 12px"></p>
       <div class="row">
         <button id="exportBtn" class="secondary">Export CSV</button>
         <label class="secondary filebtn">Import CSV<input id="importFile" type="file" accept=".csv,text/csv" hidden></label>
@@ -130,6 +131,7 @@
       <p class="hint small">Forgot your PIN? Clearing this site's data in your browser settings removes the PIN and all entries.</p>
     </div>
   </div>
+  <script src="db.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
