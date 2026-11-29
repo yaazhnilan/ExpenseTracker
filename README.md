@@ -9,7 +9,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Daily spending chart, plus breakdowns by category and payment method (Cash, UPI, Card)
 - Custom expense categories with your own emoji
 - Search across all months
-- Recurring monthly entries (rent, subscriptions, salary), added automatically on the right day
+- Recurring entries: daily (milk), weekly (gym) or monthly (rent, salary), added automatically on the right day, including missed days
 - 4-digit PIN lock, asked on open and after a minute in the background
 - 6-month spending trend
 - Duplicate an entry, and undo a delete

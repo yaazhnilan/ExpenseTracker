@@ -93,7 +93,16 @@
           <button type="button" id="receiptRemove" class="danger" hidden>Remove</button>
         </div>
       </div>
-      <label class="check" id="repeatRow"><input id="repeat" type="checkbox"> Repeat every month on this day</label>
+      <div id="repeatRow">
+        <label>Repeat</label>
+        <div class="seg" id="repeatSeg">
+          <button type="button" data-freq="">Never</button>
+          <button type="button" data-freq="daily">Daily</button>
+          <button type="button" data-freq="weekly">Weekly</button>
+          <button type="button" data-freq="monthly">Monthly</button>
+        </div>
+        <p id="repeatHint" class="hint small"></p>
+      </div>
       <div class="row actions">
         <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
         <button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button>
@@ -122,7 +131,7 @@
 
       <label>Recurring every month</label>
       <ul id="recList" class="catlist"></ul>
-      <p id="recEmpty" class="hint small">None yet. Tick "Repeat every month" when adding an entry.</p>
+      <p id="recEmpty" class="hint small">None yet. Pick Daily, Weekly or Monthly under "Repeat" when adding an entry.</p>
 
       <label>PIN lock</label>
       <div id="pinBox"></div>

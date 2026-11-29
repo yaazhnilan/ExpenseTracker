@@ -92,7 +92,27 @@ function applyRecurring() {
   const now = new Date();
   const curKey = monthKey(now.getFullYear(), now.getMonth());
   let added = 0;
+  const todayIso = today();
+  const make = (rule, date) => {
+    entries.push({ id: newId(), created: Date.now() + added, type: rule.type, amount: rule.amount, category: rule.category,
+      method: rule.method, note: rule.note, date, recurringId: rule.id });
+    added++;
+  };
   settings.recurring.forEach(rule => {
+    const freq = rule.freq || 'monthly';
+    if (freq === 'daily' || freq === 'weekly') {
+      // lastDate = date of the latest entry made by this rule
+      const step = freq === 'daily' ? 1 : 7;
+      let [y, m, d] = rule.lastDate.split('-').map(Number);
+      for (let guard = 0; guard < 400; guard++) { // cap catch-up after a very long gap
+        const next = isoOf(new Date(y, m - 1, d + step));
+        if (next > todayIso) break;
+        make(rule, next);
+        rule.lastDate = next;
+        [y, m, d] = next.split('-').map(Number);
+      }
+      return;
+    }
     let [y, m] = rule.lastMonth.split('-').map(Number); m -= 1;
     for (;;) {
       const next = new Date(y, m + 1, 1);
@@ -101,9 +121,8 @@ function applyRecurring() {
       if (key > curKey) break;
       const day = Math.min(rule.day, daysIn(y, m));
       if (key === curKey && now.getDate() < day) break;
-      entries.push({ id: newId(), created: Date.now() + added, type: rule.type, amount: rule.amount, category: rule.category,
-        method: rule.method, note: rule.note, date: `${key}-${pad(day)}`, recurringId: rule.id });
-      rule.lastMonth = key; added++;
+      make(rule, `${key}-${pad(day)}`);
+      rule.lastMonth = key;
     }
   });
   if (added) { saveEntries(); saveSettings(); }
@@ -397,6 +416,27 @@ $('quickPicker').addEventListener('click', ev => {
   renderFormPickers();
 });
 
+// ---------- repeat picker ----------
+let repeatFreq = '';
+const WEEKDAY = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'long' }); };
+function setRepeat(freq) {
+  repeatFreq = freq;
+  [...$('repeatSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.freq === freq));
+  const date = $('date').value || today();
+  $('repeatHint').textContent = !freq ? ''
+    : freq === 'daily' ? 'Added automatically every day from this date.'
+    : freq === 'weekly' ? `Added automatically every ${WEEKDAY(date)}.`
+    : `Added automatically on day ${Number(date.slice(8, 10))} of every month (or the last day in shorter months).`;
+}
+$('repeatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRepeat(b.dataset.freq); });
+$('date').addEventListener('change', () => setRepeat(repeatFreq));
+function describeRule(r) {
+  const f = r.freq || 'monthly';
+  if (f === 'daily') return 'every day';
+  if (f === 'weekly') return 'every ' + WEEKDAY(r.lastDate);
+  return `monthly, day ${r.day}`;
+}
+
 const LAST_METHOD_KEY = 'expenses.lastMethod';
 function openForm(entry, asCopy) {
   editingId = entry && !asCopy ? entry.id : null;
@@ -415,7 +455,7 @@ function openForm(entry, asCopy) {
   showReceipt(null);
   if (editingId && entry.hasReceipt) DB.getReceipt(editingId).then(b => { if (b && editingId === entry.id) showReceipt(b); }).catch(() => {});
   renderQuick();
-  $('repeat').checked = false;
+  setRepeat('');
   renderFormPickers();
   $('dialog').showModal();
   if (!editingId) setTimeout(() => $('amount').focus(), 50);
@@ -445,14 +485,19 @@ $('form').addEventListener('submit', e => {
   else {
     const entry = { id: newId(), created: Date.now(), ...data };
     savedId = entry.id;
-    if ($('repeat').checked) {
-      const rule = { id: newId(), ...data, day: Number(data.date.slice(8, 10)), lastMonth: data.date.slice(0, 7) };
+    if (repeatFreq) {
+      const rule = { id: newId(), ...data, freq: repeatFreq, day: Number(data.date.slice(8, 10)) };
+      if (repeatFreq === 'monthly') rule.lastMonth = data.date.slice(0, 7); else rule.lastDate = data.date;
       delete rule.date;
       settings.recurring = [...settings.recurring, rule];
       entry.recurringId = rule.id;
       saveSettings();
     }
     entries.push(entry);
+    if (entry.recurringId) {
+      const n = applyRecurring(); // fill in any dates between a back-dated start and today
+      if (n) setTimeout(() => toast(`Also added ${n} past ${n === 1 ? 'entry' : 'entries'} for this repeat`), 1200);
+    }
   }
   if (form.method) localStorage.setItem(LAST_METHOD_KEY, form.method);
   const saved = entries.find(x => x.id === savedId);
@@ -515,7 +560,7 @@ function renderSettings() {
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
   $('recList').innerHTML = settings.recurring.map(r =>
     `<li>${iconFor(r.category, r.type)} <span>${esc(r.note || r.category)} · ${r.type === 'income' ? '+' : ''}${fmt(r.amount)}
-      <small style="color:var(--muted)">day ${r.day}</small></span><button type="button" data-rid="${r.id}">Stop</button></li>`).join('');
+      <small style="color:var(--muted)">${describeRule(r)}</small></span><button type="button" data-rid="${r.id}">Stop</button></li>`).join('');
   $('recEmpty').hidden = settings.recurring.length > 0;
   renderPinBox();
 }
