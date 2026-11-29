@@ -33,6 +33,9 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - **Money plan (50/30/20)**: needs vs wants vs savings as a share of income, with a tip when you're off target. Mark each category Need or Want in Settings
 - **Savings goals** with target, optional deadline and starting balance; shows progress and how much to save per month. One-tap emergency-fund target = 6 × your average monthly spending
 
+- **Safe to spend per day**: what's left of your budget (or of 80% of income) divided by the days left in the month
+- **Insights**: categories above your 3-month usual, spending pace for the month, total of repeating expenses, biggest one-off expense, and over-budget alerts
+
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
 2. Android: tap ⋮ → **Add to Home screen** / **Install app**.

@@ -204,8 +204,10 @@ function renderSummary(expenses, spent, money) {
   let html = `<h2>${isYear() ? 'This year' : 'This month'}</h2><div class="stats">
     <div class="stat"><div class="k">Daily average</div><div class="v">${fmt(round2(perDay))}</div></div>
     <div class="stat"><div class="k">Transactions</div><div class="v">${expenses.length}</div></div>
+    ${safeTile(spent, money.earned)}
   </div>`;
 
+  if (!isYear()) html += insights(expenses, spent, days, daysSoFar);
   html += moneyPlan(expenses, spent, money);
   if (!isYear()) html += savingsTrend();
 
@@ -902,6 +904,83 @@ function savingsTrend() {
   if (cells.every(c => c.rate === null)) return '';
   return `<h2 style="margin-top:14px">Savings rate, last 6 months</h2><div class="rate-strip">${cells.map(c =>
     `<div class="${c.rate !== null && c.rate < 0 ? 'neg' : ''}"><b>${c.rate === null ? '–' : c.rate + '%'}</b>${c.label}</div>`).join('')}</div>`;
+}
+
+// ---------- safe to spend ----------
+// Current month only. Uses the monthly budget if set, otherwise income minus a 20% savings target.
+function safeToSpend(spent, earned) {
+  if (isYear() || !isCurrentMonth()) return null;
+  const now = new Date();
+  const daysLeft = daysIn(viewYear, viewMonth) - now.getDate() + 1; // including today
+  let limit, basis;
+  if (settings.budget > 0) { limit = settings.budget; basis = 'from your budget'; }
+  else if (earned > 0) { limit = earned * 0.8; basis = 'keeping 20% of income saved'; }
+  else return null;
+  return { perDay: Math.max(0, (limit - spent) / daysLeft), daysLeft, basis, over: spent > limit };
+}
+function safeTile(spent, earned) {
+  const s = safeToSpend(spent, earned);
+  if (!s) return '';
+  return `<div class="stat" title="${s.basis}"><div class="k">Safe to spend/day</div>
+    <div class="v" style="${s.over ? 'color:var(--danger)' : ''}">${fmt(Math.floor(s.perDay))}</div></div>`;
+}
+
+// ---------- insights ----------
+function monthTotals(key) {
+  const t = {};
+  entries.forEach(e => { if (e.type === 'expense' && e.date.startsWith(key)) t[e.category] = (t[e.category] || 0) + e.amount; });
+  return t;
+}
+function insights(expenses, spent, days, daysSoFar) {
+  const out = [];
+  const cur = isCurrentMonth();
+  // usual = average of the 3 months before the viewed month that have spending
+  const prev = [];
+  for (let i = 1; i <= 3; i++) {
+    const d = new Date(viewYear, viewMonth - i, 1);
+    const t = monthTotals(monthKey(d.getFullYear(), d.getMonth()));
+    if (Object.keys(t).length) prev.push(t);
+  }
+  const thisMonth = monthTotals(monthKey(viewYear, viewMonth));
+  if (prev.length) {
+    const avg = {};
+    prev.forEach(t => Object.entries(t).forEach(([c, v]) => { avg[c] = (avg[c] || 0) + v / prev.length; }));
+    const changes = Object.entries(thisMonth).map(([c, v]) => ({ c, v, a: avg[c] || 0 }))
+      .filter(x => x.a >= 300 && x.v > x.a * 1.2)
+      .sort((x, y) => (y.v - y.a) - (x.v - x.a)).slice(0, 2);
+    changes.forEach(x => out.push(`📈 <b>${esc(x.c)}</b> is ${fmt(round2(x.v))}${cur ? ' so far' : ''}, ${Math.round((x.v / x.a - 1) * 100)}% above your usual ${fmt(Math.round(x.a))}.`));
+    if (!cur) {
+      const drops = Object.entries(avg).filter(([c, a]) => a >= 500 && (thisMonth[c] || 0) < a * 0.7)
+        .sort((x, y) => (y[1] - (thisMonth[y[0]] || 0)) - (x[1] - (thisMonth[x[0]] || 0))).slice(0, 1);
+      drops.forEach(([c, a]) => out.push(`📉 <b>${esc(c)}</b> was ${fmt(round2(thisMonth[c] || 0))}, well below your usual ${fmt(Math.round(a))}. Nice.`));
+    }
+    // pace vs usual total
+    const usualTotal = prev.reduce((s, t) => s + Object.values(t).reduce((a, b) => a + b, 0), 0) / prev.length;
+    if (cur && daysSoFar >= 5 && usualTotal > 0) {
+      const projected = spent / daysSoFar * days;
+      const diff = projected - usualTotal;
+      if (Math.abs(diff) > usualTotal * 0.1) out.push(diff > 0
+        ? `⏩ At this pace you'll spend about ${fmt(Math.round(projected))} this month, ${fmt(Math.round(diff))} more than usual.`
+        : `✅ At this pace you'll spend about ${fmt(Math.round(projected))} this month, ${fmt(Math.round(-diff))} less than usual.`);
+    }
+  }
+  // recurring commitments
+  const rules = settings.recurring.filter(r => r.type === 'expense');
+  if (rules.length) {
+    const perMonth = rules.reduce((s, r) => s + r.amount * ({ daily: 30.4, weekly: 4.35 }[r.freq] || 1), 0);
+    out.push(`🔁 Repeating expenses cost about <b>${fmt(Math.round(perMonth))}/month</b> (${rules.length} ${rules.length === 1 ? 'item' : 'items'}). Worth reviewing now and then.`);
+  }
+  // biggest expense
+  const oneOff = expenses.filter(e => !e.recurringId && !/rent|emi/i.test(e.note || ''));
+  if (oneOff.length >= 3) {
+    const big = oneOff.reduce((m, e) => e.amount > m.amount ? e : m);
+    if (big.amount >= spent * 0.25) out.push(`💸 Biggest expense: <b>${esc(big.note || big.category)}</b> at ${fmt(big.amount)} (${Math.round(big.amount / spent * 100)}% of the month).`);
+  }
+  // budget status
+  const s = safeToSpend(spent, 0);
+  if (s && s.over) out.push(`⚠️ You're over this month's budget. Try to keep spending to essentials for the rest of the month (${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'}).`);
+  if (!out.length) return '';
+  return `<h2 style="margin-top:14px">Insights</h2><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
 
 // ---------- goals ----------

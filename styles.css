@@ -203,3 +203,8 @@ dialog { max-height: 90vh; overflow-y: auto; }
 .goals-head button { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
 .kind { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .kind.need { border-color: #0f766e; } .kind.want { border-color: #d97706; }
+
+.insights { list-style: none; padding: 0; margin: 4px 0 0; }
+.insights li { background: var(--bg); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; line-height: 1.45; }
+.stats { flex-wrap: wrap; }
+.stat { min-width: 30%; }
