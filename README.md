@@ -1,0 +1,28 @@
+# Expense Tracker
+
+A simple, offline expense tracker for your phone. It's a small web app (PWA) that you add to your home screen. It works without internet, and all data stays on your phone.
+
+## Features
+- Add, edit and delete expenses (amount, category, date, note)
+- Monthly total, with spending by category
+- Move between months with ‹ and ›
+- Works fully offline after the first visit
+- Back up by exporting a CSV, and restore by importing it (duplicates are skipped)
+
+## Install on your phone
+1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
+2. Android: tap ⋮ → **Add to Home screen** / **Install app**.
+   iPhone: tap Share → **Add to Home Screen**.
+3. Open it from the home screen icon. It now works offline.
+
+## Your data
+Expenses are stored in the browser's local storage on your phone. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then.
+
+## Run locally
+No build step. Serve the folder with any static server, for example:
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.

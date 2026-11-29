@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Expenses">
+  <title>Expense Tracker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <button id="prevMonth" class="nav" aria-label="Previous month">‹</button>
+    <div class="month">
+      <div id="monthLabel"></div>
+      <div id="monthTotal" class="total"></div>
+    </div>
+    <button id="nextMonth" class="nav" aria-label="Next month">›</button>
+  </header>
+
+  <main>
+    <section id="summary" class="card"></section>
+    <section>
+      <h2>Expenses</h2>
+      <ul id="list" class="list"></ul>
+      <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
+    </section>
+    <section class="card backup">
+      <h2>Backup</h2>
+      <p class="hint">Your data is stored only on this phone. Export a CSV now and then to keep it safe.</p>
+      <div class="row">
+        <button id="exportBtn" class="secondary">Export CSV</button>
+        <label class="secondary filebtn">Import CSV<input id="importFile" type="file" accept=".csv,text/csv" hidden></label>
+      </div>
+    </section>
+  </main>
+
+  <button id="addBtn" class="fab" aria-label="Add expense">+</button>
+
+  <dialog id="dialog">
+    <form id="form" method="dialog">
+      <h2 id="formTitle">Add expense</h2>
+      <label>Amount (₹)
+        <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required>
+      </label>
+      <label>Category</label>
+      <div id="catPicker" class="chips"></div>
+      <label>Date
+        <input id="date" type="date" required>
+      </label>
+      <label>Note
+        <input id="note" type="text" maxlength="100" placeholder="Optional">
+      </label>
+      <div class="row actions">
+        <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancelBtn" class="secondary">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
