@@ -805,17 +805,24 @@ function markBackedUp() {
   try { localStorage.setItem('expenses.lastBackup', String(Date.now())); } catch {}
   renderBackupNag();
 }
-function fullBackup() {
+const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+const dataURLToBlob = async url => (await fetch(url)).blob();
+async function fullBackup() {
   const { pinHash, pinSalt, ...safeSettings } = settings; // never put the PIN in a file
-  const data = { app: 'expense-tracker', version: 1, exportedAt: new Date().toISOString(), settings: safeSettings, entries };
-  download(`expense-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  const receipts = {};
+  for (const e of entries.filter(e => e.hasReceipt)) {
+    try { const b = await DB.getReceipt(e.id); if (b) receipts[e.id] = await blobToDataURL(b); } catch {}
+  }
+  const data = { app: 'expense-tracker', version: 2, exportedAt: new Date().toISOString(), settings: safeSettings, entries, receipts };
+  download(`expense-backup-${today()}.json`, JSON.stringify(data), 'application/json');
   markBackedUp();
-  toast(`Backed up ${entries.length} entries and settings`);
+  const n = Object.keys(receipts).length;
+  toast(`Backed up ${entries.length} entries${n ? `, ${n} receipt ${n === 1 ? 'photo' : 'photos'}` : ''} and settings`);
 }
 $('backupBtn').addEventListener('click', fullBackup);
 $('nagBackupBtn').addEventListener('click', fullBackup);
 
-function restoreJSON(text) {
+async function restoreJSON(text) {
   let data;
   try { data = JSON.parse(text); } catch { toast('That file is not a valid backup'); return; }
   if (!data || data.app !== 'expense-tracker' || !Array.isArray(data.entries)) { toast('That file is not an Expense Tracker backup'); return; }
@@ -825,7 +832,7 @@ function restoreJSON(text) {
     const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
     if (!ok || known.has(e.id)) { skipped++; return; }
     entries.push({ type: ['income', 'saving'].includes(e.type) ? e.type : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
-      amount: round2(Number(e.amount)), hasReceipt: false }); // photos aren't in backups
+      amount: round2(Number(e.amount)), hasReceipt: false }); // set below if the backup has the photo
     known.add(e.id); added++;
   });
   const s = data.settings || {};
@@ -844,10 +851,17 @@ function restoreJSON(text) {
     recurring: [...settings.recurring, ...(s.recurring || []).filter(r => !recIds.has(r.id))],
     goals: [...settings.goals, ...(s.goals || []).filter(g => !settings.goals.some(x => x.id === g.id))],
   };
+  // receipt photos (backups from version 2 on)
+  let photos = 0;
+  for (const [id, url] of Object.entries(data.receipts || {})) {
+    const entry = entries.find(x => x.id === id);
+    if (!entry || entry.hasReceipt || typeof url !== 'string' || !url.startsWith('data:image/')) continue;
+    try { await DB.putReceipt(id, await dataURLToBlob(url)); entry.hasReceipt = true; photos++; } catch {}
+  }
   saveEntries(); saveSettings(); applyTheme();
   applyRecurring();
   render();
-  toast(`Restored ${added} entries${skipped ? `, skipped ${skipped} already here` : ''}, plus settings`);
+  toast(`Restored ${added} ${added === 1 ? "entry" : "entries"}${photos ? ` and ${photos} receipt ${photos === 1 ? 'photo' : 'photos'}` : ''}${skipped ? `, skipped ${skipped} already here` : ''}, plus settings`);
 }
 
 const WEEK = 7 * 24 * 3600 * 1000;

@@ -43,7 +43,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 3. Open it from the home screen icon. It now works offline.
 
 ## Your data
-Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring. Receipt photos are not included in backups.
+Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring. Receipt photos are included in the full backup.
 
 ## Run locally
 No build step. Serve the folder with any static server, for example:
