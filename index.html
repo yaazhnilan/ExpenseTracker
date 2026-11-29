@@ -39,6 +39,8 @@
     <section id="summary" class="card"></section>
     <section id="goals" class="card"></section>
     <section id="annual" class="card"></section>
+    <section id="loans" class="card"></section>
+    <section id="networth" class="card"></section>
     <section>
       <div class="list-head">
         <h2>Transactions</h2>
@@ -150,6 +152,61 @@
       <div class="row actions">
         <span class="spacer"></span>
         <button type="submit" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="loanDialog">
+    <form id="loanForm" method="dialog">
+      <h2 id="loanTitle">Loan</h2>
+      <label>Name
+        <input id="loanName" type="text" maxlength="30" required placeholder="Home loan, Car loan, Personal loan…">
+      </label>
+      <label>Emoji
+        <input id="loanIcon" type="text" maxlength="4" placeholder="🏠">
+      </label>
+      <label>Outstanding balance today (₹)
+        <input id="loanBalance" type="number" inputmode="decimal" min="1" step="1" required>
+      </label>
+      <label>Interest rate (% per year)
+        <input id="loanRate" type="number" inputmode="decimal" min="0" max="60" step="0.01" required>
+      </label>
+      <label>Monthly EMI (₹)
+        <input id="loanEmi" type="number" inputmode="decimal" min="1" step="1" required>
+      </label>
+      <div id="loanCalc" class="calc"></div>
+      <label>What if I prepay (₹)
+        <input id="loanPrepay" type="number" inputmode="decimal" min="0" step="1000" placeholder="e.g. 100000">
+      </label>
+      <div id="prepayOut" class="calc"></div>
+      <p class="hint small">The balance goes down automatically each month by your EMI. Edit it any time to match your bank statement.</p>
+      <div class="row actions">
+        <button type="button" id="loanDelete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="loanCancel" class="secondary">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="assetDialog">
+    <form id="assetForm" method="dialog">
+      <h2 id="assetTitle">Asset</h2>
+      <label>Name
+        <input id="assetName" type="text" maxlength="30" required placeholder="SBI savings, HDFC FD, Mutual funds…">
+      </label>
+      <label>Type
+        <select id="assetKind"></select>
+      </label>
+      <label>Current value (₹)
+        <input id="assetValue" type="number" inputmode="decimal" min="0" step="1" required>
+      </label>
+      <p class="hint small">Update values once a month (e.g. from your bank app or MF statement) to track net worth over time.</p>
+      <div class="row actions">
+        <button type="button" id="assetDelete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="assetCancel" class="secondary">Cancel</button>
+        <button type="submit" class="primary">Save</button>
       </div>
     </form>
   </dialog>

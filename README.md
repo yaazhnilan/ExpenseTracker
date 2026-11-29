@@ -39,6 +39,9 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - **Transfers** (credit card bill, between your accounts, cash withdrawal) are recorded but never counted as spending or income, so card purchases aren't counted twice. The app nudges you if an expense looks like a card bill
 - **Yearly expenses** planner (insurance, school fees, festivals): total per year, how much to set aside each month, how much you should have saved by now, and a heads-up when one is due
 
+- **Loans & EMIs**: outstanding balance (goes down automatically each month), payoff date, interest left, a prepayment calculator, and a warning if EMIs take more than 40% of income
+- **Net worth**: what you own (bank, FDs, mutual funds, PPF/EPF, gold, property) minus loans, with month-on-month change and history
+
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
 2. Android: tap ⋮ → **Add to Home screen** / **Install app**.

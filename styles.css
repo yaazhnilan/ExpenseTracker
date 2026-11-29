@@ -220,3 +220,17 @@ form select { display: block; width: 100%; margin-top: 4px; padding: 12px; borde
 .annual-item .n { flex: 1; }
 .annual-item .d { font-size: 12px; color: var(--muted); }
 .annual-item.soon .d { color: var(--warn); font-weight: 600; }
+
+.calc { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; line-height: 1.5; }
+.calc:empty { display: none; }
+.calc b { color: var(--text); }
+.calc .good { color: var(--income); font-weight: 600; }
+.calc .bad { color: var(--danger); font-weight: 600; }
+.nw-big { font-size: 28px; font-weight: 800; margin: 6px 0 2px; }
+.nw-big.neg { color: var(--danger); }
+.nw-change { font-size: 13px; color: var(--muted); }
+.nw-change.up { color: var(--income); } .nw-change.down { color: var(--danger); }
+.nw-sub { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 12px 0 0; text-transform: uppercase; letter-spacing: .04em; }
+.loan .bar > span { background: #7c3aed; }
+.warnbox { background: var(--bg); border-left: 3px solid var(--danger); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
+.okbox { background: var(--bg); border-left: 3px solid var(--income); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
