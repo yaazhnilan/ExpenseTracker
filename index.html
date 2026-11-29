@@ -14,18 +14,29 @@
 </head>
 <body>
   <header class="top">
-    <button id="prevMonth" class="nav" aria-label="Previous month">‹</button>
-    <div class="month">
-      <div id="monthLabel"></div>
-      <div id="monthTotal" class="total"></div>
+    <div class="toprow">
+      <button id="prevMonth" class="nav" aria-label="Previous month">‹</button>
+      <div class="month">
+        <div id="monthLabel"></div>
+        <div id="monthTotal" class="total"></div>
+        <div id="monthSub" class="sub"></div>
+      </div>
+      <button id="nextMonth" class="nav" aria-label="Next month">›</button>
     </div>
-    <button id="nextMonth" class="nav" aria-label="Next month">›</button>
+    <div id="budgetBox" class="budget" hidden>
+      <div class="budget-bar"><span id="budgetFill"></span></div>
+      <div id="budgetText" class="budget-text"></div>
+    </div>
+    <button id="settingsBtn" class="gear" aria-label="Settings">⚙︎</button>
   </header>
 
   <main>
     <section id="summary" class="card"></section>
     <section>
-      <h2>Expenses</h2>
+      <div class="list-head">
+        <h2>Transactions</h2>
+      </div>
+      <input id="search" class="search" type="search" placeholder="Search all months: note, category, amount…">
       <ul id="list" class="list"></ul>
       <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
     </section>
@@ -39,16 +50,21 @@
     </section>
   </main>
 
-  <button id="addBtn" class="fab" aria-label="Add expense">+</button>
+  <button id="addBtn" class="fab" aria-label="Add">+</button>
 
   <dialog id="dialog">
     <form id="form" method="dialog">
-      <h2 id="formTitle">Add expense</h2>
+      <div class="seg" id="typeSeg">
+        <button type="button" data-type="expense" aria-pressed="true">Expense</button>
+        <button type="button" data-type="income" aria-pressed="false">Income</button>
+      </div>
       <label>Amount (₹)
         <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required>
       </label>
       <label>Category</label>
       <div id="catPicker" class="chips"></div>
+      <label>Paid with</label>
+      <div id="methodPicker" class="chips"></div>
       <label>Date
         <input id="date" type="date" required>
       </label>
@@ -60,6 +76,36 @@
         <span class="spacer"></span>
         <button type="button" id="cancelBtn" class="secondary">Cancel</button>
         <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings">
+    <form id="settingsForm" method="dialog">
+      <h2>Settings</h2>
+      <label>Monthly budget (₹)
+        <input id="budgetInput" type="number" inputmode="decimal" min="0" step="1" placeholder="No budget">
+      </label>
+      <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over.</p>
+
+      <label>Expense categories</label>
+      <ul id="catList" class="catlist"></ul>
+      <div class="row addcat">
+        <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">
+        <input id="newCatName" type="text" maxlength="20" placeholder="New category" aria-label="Category name">
+        <button type="button" id="addCatBtn" class="secondary">Add</button>
+      </div>
+
+      <label>Theme</label>
+      <div class="seg" id="themeSeg">
+        <button type="button" data-theme="auto">Auto</button>
+        <button type="button" data-theme="light">Light</button>
+        <button type="button" data-theme="dark">Dark</button>
+      </div>
+
+      <div class="row actions">
+        <span class="spacer"></span>
+        <button type="submit" class="primary">Done</button>
       </div>
     </form>
   </dialog>

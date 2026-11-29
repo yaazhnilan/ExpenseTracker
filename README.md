@@ -3,8 +3,13 @@
 A simple, offline expense tracker for your phone. It's a small web app (PWA) that you add to your home screen. It works without internet, and all data stays on your phone.
 
 ## Features
-- Add, edit and delete expenses (amount, category, date, note)
-- Monthly total, with spending by category
+- Add, edit and delete expenses and income (amount, category, payment method, date, note)
+- Monthly total spent, income, and what's left
+- Monthly budget with a progress bar, an 80% heads-up, and an over-budget warning
+- Daily spending chart, plus breakdowns by category and payment method (Cash, UPI, Card)
+- Custom expense categories with your own emoji
+- Search across all months
+- Light, dark or automatic theme (⚙︎ Settings)
 - Move between months with ‹ and ›
 - Works fully offline after the first visit
 - Back up by exporting a CSV, and restore by importing it (duplicates are skipped)
