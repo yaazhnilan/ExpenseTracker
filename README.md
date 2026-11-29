@@ -27,6 +27,12 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Full backup to one .json file (entries plus budgets, categories, recurring and theme) and restore on any phone; CSV export for spreadsheets
 - Reminder banner when your last backup is over a week old
 
+## Savings & personal finance
+- **Saving** entry type for SIPs, FD/RD, PPF, gold or a goal. It moves money aside and is not counted as spending
+- **Savings rate** in the header (income minus spending, as % of income) and a 6-month savings-rate strip
+- **Money plan (50/30/20)**: needs vs wants vs savings as a share of income, with a tip when you're off target. Mark each category Need or Want in Settings
+- **Savings goals** with target, optional deadline and starting balance; shows progress and how much to save per month. One-tap emergency-fund target = 6 × your average monthly spending
+
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).
 2. Android: tap ⋮ → **Add to Home screen** / **Install app**.

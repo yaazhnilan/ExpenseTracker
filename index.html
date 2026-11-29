@@ -37,6 +37,7 @@
       <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
     </div>
     <section id="summary" class="card"></section>
+    <section id="goals" class="card"></section>
     <section>
       <div class="list-head">
         <h2>Transactions</h2>
@@ -66,6 +67,7 @@
       <div class="seg" id="typeSeg">
         <button type="button" data-type="expense" aria-pressed="true">Expense</button>
         <button type="button" data-type="income" aria-pressed="false">Income</button>
+        <button type="button" data-type="saving" aria-pressed="false">Saving</button>
       </div>
       <div id="quickBox" hidden>
         <label>Quick add</label>
@@ -121,7 +123,7 @@
       </label>
       <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over.</p>
 
-      <label>Expense categories <small>(tap a name to rename · optional monthly limit)</small></label>
+      <label>Expense categories <small>(tap a name to rename · Need/Want · optional monthly limit)</small></label>
       <ul id="catList" class="catlist"></ul>
       <div class="row addcat">
         <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">
@@ -146,6 +148,35 @@
       <div class="row actions">
         <span class="spacer"></span>
         <button type="submit" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="goalDialog">
+    <form id="goalForm" method="dialog">
+      <h2 id="goalTitle">New goal</h2>
+      <label>Name
+        <input id="goalName" type="text" maxlength="30" required placeholder="Emergency fund, Trip, Bike…">
+      </label>
+      <label>Emoji
+        <input id="goalIcon" type="text" maxlength="4" placeholder="🎯">
+      </label>
+      <label>Target amount (₹)
+        <input id="goalTarget" type="number" inputmode="decimal" min="1" step="1" required>
+      </label>
+      <button type="button" id="goalSuggest" class="secondary" style="margin-top:8px"></button>
+      <label>Target date (optional)
+        <input id="goalDeadline" type="month">
+      </label>
+      <label>Already saved before using this app (₹)
+        <input id="goalStart" type="number" inputmode="decimal" min="0" step="1" placeholder="0">
+      </label>
+      <p class="hint small">Add money to a goal with + → Saving → pick the goal.</p>
+      <div class="row actions">
+        <button type="button" id="goalDelete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="goalCancel" class="secondary">Cancel</button>
+        <button type="submit" class="primary">Save</button>
       </div>
     </form>
   </dialog>

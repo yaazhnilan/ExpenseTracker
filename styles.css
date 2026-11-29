@@ -175,3 +175,31 @@ dialog { max-height: 90vh; overflow-y: auto; }
   .bar > span, .colbar, .chart rect { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   main { max-width: none; }
 }
+
+.item .amt.saving { color: #2563eb; }
+:root[data-theme="dark"] .item .amt.saving { color: #60a5fa; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .item .amt.saving { color: #60a5fa; } }
+.plan-row { margin: 10px 0; }
+.plan-row .ptop { display: flex; justify-content: space-between; font-size: 15px; }
+.plan-row .aim { font-size: 12px; color: var(--muted); }
+.plan-row .aim.bad { color: var(--danger); }
+.plan-row .aim.good { color: var(--income); }
+.plan-bar { position: relative; height: 8px; background: var(--line); border-radius: 4px; margin-top: 4px; }
+.plan-bar > span { display: block; height: 100%; border-radius: 4px; }
+.plan-bar > i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text); opacity: .6; }
+.k-need { background: #0f766e; } .k-want { background: #d97706; } .k-save { background: #2563eb; }
+.rate-strip { display: flex; gap: 6px; margin-top: 6px; }
+.rate-strip div { flex: 1; text-align: center; background: var(--bg); border-radius: 8px; padding: 6px 2px; font-size: 12px; color: var(--muted); }
+.rate-strip b { display: block; font-size: 14px; color: var(--text); }
+.rate-strip .neg b { color: var(--danger); }
+.goal { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.goal:last-of-type { border-bottom: 0; }
+.goal .g-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.goal .g-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.goal .bar { margin-top: 6px; height: 8px; }
+.goal .bar > span { background: #2563eb; }
+.goal.done .bar > span { background: var(--income); }
+.goals-head { display: flex; align-items: center; justify-content: space-between; }
+.goals-head button { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
+.kind { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+.kind.need { border-color: #0f766e; } .kind.want { border-color: #d97706; }

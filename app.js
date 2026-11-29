@@ -15,6 +15,15 @@ const INCOME_CATEGORIES = [
   { name: 'Gift', icon: '🎁' },
   { name: 'Other income', icon: '💰' },
 ];
+const SAVING_CATEGORIES = [
+  { name: 'SIP / Mutual fund', icon: '📈' },
+  { name: 'FD / RD', icon: '🏦' },
+  { name: 'PPF / EPF', icon: '🏛️' },
+  { name: 'Gold', icon: '🪙' },
+  { name: 'Other savings', icon: '🐷' },
+];
+const NEED_DEFAULTS = ['Food', 'Transport', 'Bills', 'Health', 'Rent', 'Groceries', 'Medical', 'Education'];
+const kindOf = name => { const c = settings.categories.find(c => c.name === name); return (c && c.kind) || (NEED_DEFAULTS.includes(name) ? 'need' : 'want'); };
 const METHODS = ['Cash', 'UPI', 'Card'];
 
 const $ = id => document.getElementById(id);
@@ -28,7 +37,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '' };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [] };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -65,7 +74,9 @@ async function loadData() {
   }
 }
 
+function goalCats() { return settings.goals.map(g => ({ name: g.name, icon: g.icon || '🎯' })); }
 function iconFor(name, type) {
+  if (type === 'saving') { const c = [...goalCats(), ...SAVING_CATEGORIES].find(c => c.name === name); return c ? c.icon : '🐷'; }
   const list = type === 'income' ? INCOME_CATEGORIES : settings.categories;
   const c = list.find(c => c.name === name) || INCOME_CATEGORIES.find(c => c.name === name) || DEFAULT_CATEGORIES.find(c => c.name === name);
   return c ? c.icon : (type === 'income' ? '💰' : '📦');
@@ -140,6 +151,7 @@ function render() {
   const incomes = monthItems.filter(e => e.type === 'income');
   const spent = round2(expenses.reduce((s, e) => s + e.amount, 0));
   const earned = round2(incomes.reduce((s, e) => s + e.amount, 0));
+  const invested = round2(monthItems.filter(e => e.type === 'saving').reduce((s, e) => s + e.amount, 0));
 
   $('monthLabel').textContent = (isYear() ? String(viewYear)
     : new Date(viewYear, viewMonth, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })) + ' · spent';
@@ -147,10 +159,14 @@ function render() {
   $('prevMonth').setAttribute('aria-label', isYear() ? 'Previous year' : 'Previous month');
   $('nextMonth').setAttribute('aria-label', isYear() ? 'Next year' : 'Next month');
   $('monthTotal').textContent = fmt(spent);
-  $('monthSub').textContent = earned ? `Income ${fmt(earned)} · Left ${fmt(round2(earned - spent))}` : '';
+  const saved = round2(earned - spent);
+  $('monthSub').textContent = earned
+    ? `Income ${fmt(earned)} · Saved ${fmt(saved)} (${Math.round(saved / earned * 100)}%)`
+    : (invested ? `Put into savings ${fmt(invested)}` : '');
 
   renderBudget(spent);
-  renderSummary(expenses, spent);
+  renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
+  renderGoals();
   renderList(monthItems);
   renderStorageInfo();
   renderBackupNag();
@@ -170,10 +186,10 @@ function renderBudget(spent) {
     : `${Math.round(pct * 100)}% of ${fmt(budget)} budget · ${fmt(round2(budget - spent))} left`;
 }
 
-function renderSummary(expenses, spent) {
+function renderSummary(expenses, spent, money) {
   const summary = $('summary');
-  summary.hidden = expenses.length === 0;
-  if (!expenses.length) { summary.innerHTML = ''; return; }
+  summary.hidden = !money.any;
+  if (!money.any) { summary.innerHTML = ''; return; }
 
   // stats
   const now = new Date();
@@ -189,6 +205,9 @@ function renderSummary(expenses, spent) {
     <div class="stat"><div class="k">Daily average</div><div class="v">${fmt(round2(perDay))}</div></div>
     <div class="stat"><div class="k">Transactions</div><div class="v">${expenses.length}</div></div>
   </div>`;
+
+  html += moneyPlan(expenses, spent, money);
+  if (!isYear()) html += savingsTrend();
 
   if (isYear()) html += yearChart(expenses);
   else { html += dailyChart(expenses, days); html += trendChart(); }
@@ -326,14 +345,14 @@ function renderList(monthItems) {
       list.appendChild(li);
     }
     const li = document.createElement('li');
-    const inc = e.type === 'income';
-    const meta = [e.method, inc ? 'Income' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
+    const inc = e.type === 'income', sav = e.type === 'saving';
+    const meta = [e.method, inc ? 'Income' : '', sav ? 'Savings' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
     li.innerHTML = `<button class="item" data-id="${e.id}">
       <span class="icon">${iconFor(e.category, e.type)}</span>
       <span class="info"><div class="cat">${esc(e.category)}</div>
         ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
         ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span>
-      <span class="amt${inc ? ' income' : ''}">${inc ? '+' : ''}${fmt(e.amount)}</span></button>`;
+      <span class="amt${inc ? ' income' : sav ? ' saving' : ''}">${inc ? '+' : sav ? '→ ' : ''}${fmt(e.amount)}</span></button>`;
     list.appendChild(li);
   });
   const empty = $('empty');
@@ -357,7 +376,7 @@ function esc(s) {
 let editingId = null;
 let form = { type: 'expense', category: '', method: '' };
 
-function catsFor(type) { return type === 'income' ? INCOME_CATEGORIES : settings.categories; }
+function catsFor(type) { return type === 'income' ? INCOME_CATEGORIES : type === 'saving' ? [...goalCats(), ...SAVING_CATEGORIES] : settings.categories; }
 
 function renderFormPickers() {
   [...$('typeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.type === form.type));
@@ -368,7 +387,8 @@ function renderFormPickers() {
     `<button type="button" class="chip" data-cat="${esc(c.name)}" aria-pressed="${c.name === form.category}">${c.icon} ${esc(c.name)}</button>`).join('');
   $('methodPicker').innerHTML = METHODS.map(m =>
     `<button type="button" class="chip" data-method="${m}" aria-pressed="${m === form.method}">${m}</button>`).join('');
-  $('methodPicker').previousElementSibling.textContent = form.type === 'income' ? 'Received via' : 'Paid with';
+  $('methodPicker').previousElementSibling.textContent = form.type === 'income' ? 'Received via' : form.type === 'saving' ? 'Paid from' : 'Paid with';
+  $('catPicker').previousElementSibling.textContent = form.type === 'saving' ? 'Goal or investment' : 'Category';
 }
 $('typeSeg').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -509,7 +529,8 @@ $('form').addEventListener('submit', e => {
   viewYear = y; viewMonth = m - 1;
   $('dialog').close();
   render();
-  toast(wasEditing ? 'Saved' : (data.type === 'income' ? 'Income added' : 'Expense added'));
+  toast(wasEditing ? 'Saved' : ({ income: 'Income added', saving: 'Savings added' }[data.type] || 'Expense added'));
+  if (!wasEditing && data.type === 'saving') { const g = settings.goals.find(g => g.name === data.category); if (g && goalSaved(g) >= g.target) setTimeout(() => toast(`🎉 Goal reached: ${g.name}!`), 1500); }
   if (!wasEditing && data.type === 'expense') budgetAlert(data.category);
 });
 
@@ -555,6 +576,7 @@ function renderSettings() {
   $('budgetInput').value = settings.budget > 0 ? settings.budget : '';
   $('catList').innerHTML = settings.categories.map((c, i) =>
     `<li><button type="button" class="catname" data-edit="${i}">${c.icon} ${esc(c.name)} ✎</button>
+      <button type="button" class="kind ${kindOf(c.name)}" data-kind="${i}">${kindOf(c.name) === 'need' ? 'Need' : 'Want'}</button>
       <input class="catbudget" type="number" inputmode="decimal" min="0" step="1" placeholder="No limit" data-bi="${i}" value="${c.budget > 0 ? c.budget : ''}" aria-label="${esc(c.name)} monthly limit">
       <button type="button" data-i="${i}">Remove</button></li>`).join('');
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
@@ -646,6 +668,14 @@ $('catList').addEventListener('input', e => {
   saveSettings(); render();
 });
 $('catList').addEventListener('click', e => {
+  const kb = e.target.closest('[data-kind]');
+  if (kb) {
+    const i = Number(kb.dataset.kind);
+    const next = kindOf(settings.categories[i].name) === 'need' ? 'want' : 'need';
+    settings.categories = settings.categories.map((c, j) => j === i ? { ...c, kind: next } : c);
+    saveSettings(); renderSettings(); render();
+    return;
+  }
   const ed = e.target.closest('[data-edit]');
   if (ed) { renameCategory(Number(ed.dataset.edit)); return; }
   const b = e.target.closest('button');
@@ -746,8 +776,8 @@ $('importFile').addEventListener('change', async e => {
     const amount = round2(parseFloat(get(r, 'amount')));
     const id = get(r, 'id') || newId();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0) || known.has(id)) { skipped++; return; }
-    const type = get(r, 'type') === 'income' ? 'income' : 'expense';
-    const category = get(r, 'category') || (type === 'income' ? 'Other income' : 'Other');
+    const type = ['income', 'saving'].includes(get(r, 'type')) ? get(r, 'type') : 'expense';
+    const category = get(r, 'category') || (type === 'income' ? 'Other income' : type === 'saving' ? 'Other savings' : 'Other');
     if (type === 'expense' && !settings.categories.some(c => c.name === category)) {
       settings.categories = [...settings.categories, { name: category, icon: iconFor(category, 'expense') }];
     }
@@ -792,7 +822,7 @@ function restoreJSON(text) {
   data.entries.forEach(e => {
     const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
     if (!ok || known.has(e.id)) { skipped++; return; }
-    entries.push({ type: e.type === 'income' ? 'income' : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
+    entries.push({ type: ['income', 'saving'].includes(e.type) ? e.type : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
       amount: round2(Number(e.amount)), hasReceipt: false }); // photos aren't in backups
     known.add(e.id); added++;
   });
@@ -810,6 +840,7 @@ function restoreJSON(text) {
     theme: s.theme || settings.theme,
     categories: cats,
     recurring: [...settings.recurring, ...(s.recurring || []).filter(r => !recIds.has(r.id))],
+    goals: [...settings.goals, ...(s.goals || []).filter(g => !settings.goals.some(x => x.id === g.id))],
   };
   saveEntries(); saveSettings(); applyTheme();
   applyRecurring();
@@ -828,6 +859,151 @@ function renderBackupNag() {
     $('backupNagText').textContent = last ? `Last backup was ${days} days ago.` : `You haven't backed up yet.`;
   }
 }
+
+// ---------- personal finance ----------
+// 50/30/20: needs vs wants vs savings, as a share of income.
+function moneyPlan(expenses, spent, { earned }) {
+  let needs = 0, wants = 0;
+  expenses.forEach(e => { if (kindOf(e.category) === 'need') needs += e.amount; else wants += e.amount; });
+  const row = (label, cls, amt, pct, aim, ok) => `<div class="plan-row"><div class="ptop"><span>${label} <strong>${fmt(round2(amt))}</strong></span>
+      <span class="aim ${ok ? 'good' : 'bad'}">${pct}% · aim ${aim}</span></div>
+    <div class="plan-bar"><span class="${cls}" style="width:${Math.max(0, Math.min(100, pct))}%"></span></div></div>`;
+  let html = '<h2 style="margin-top:14px">Money plan (50/30/20)</h2>';
+  if (!earned) {
+    const total = needs + wants;
+    if (!total) return '';
+    const np = Math.round(needs / total * 100);
+    return html + `<p class="hint small" style="margin:0 0 6px">Add your income (+ → Income) to see your savings rate. Spending split:</p>
+      ${row('Needs', 'k-need', needs, np, '—', true)}${row('Wants', 'k-want', wants, 100 - np, '—', true)}`;
+  }
+  const saved = earned - spent;
+  const np = Math.round(needs / earned * 100), wp = Math.round(wants / earned * 100), sp = Math.round(saved / earned * 100);
+  html += row('Needs', 'k-need', needs, np, '≤ 50%', np <= 50);
+  html += row('Wants', 'k-want', wants, wp, '≤ 30%', wp <= 30);
+  html += row('Savings', 'k-save', saved, sp, '≥ 20%', sp >= 20);
+  const tips = [];
+  if (sp < 20 && wp > 30) tips.push(`Cutting wants by ${fmt(round2(Math.min(wants - earned * 0.3, earned * 0.2 - saved)))} would get savings to 20%.`);
+  else if (sp < 20) tips.push(`Saving ${fmt(round2(earned * 0.2 - saved))} more would reach 20%.`);
+  else tips.push('Nice, you are saving at least 20% of your income.');
+  return html + `<p class="hint small">${tips.join(' ')} Need/Want for each category can be changed in ⚙︎ Settings.</p>`;
+}
+
+function savingsRate(key) {
+  let inc = 0, exp = 0;
+  entries.forEach(e => { if (!e.date.startsWith(key)) return; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; });
+  return inc ? Math.round((inc - exp) / inc * 100) : null;
+}
+function savingsTrend() {
+  const cells = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(viewYear, viewMonth - i, 1);
+    cells.push({ label: d.toLocaleDateString('en-IN', { month: 'short' }), rate: savingsRate(monthKey(d.getFullYear(), d.getMonth())) });
+  }
+  if (cells.every(c => c.rate === null)) return '';
+  return `<h2 style="margin-top:14px">Savings rate, last 6 months</h2><div class="rate-strip">${cells.map(c =>
+    `<div class="${c.rate !== null && c.rate < 0 ? 'neg' : ''}"><b>${c.rate === null ? '–' : c.rate + '%'}</b>${c.label}</div>`).join('')}</div>`;
+}
+
+// ---------- goals ----------
+const goalSaved = g => round2((g.start || 0) + entries.filter(e => e.type === 'saving' && e.category === g.name).reduce((s, e) => s + e.amount, 0));
+function monthsUntil(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const now = new Date();
+  return (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth()) + 1; // include the target month
+}
+function renderGoals() {
+  const box = $('goals');
+  const goals = settings.goals;
+  let html = `<div class="goals-head"><h2 style="margin:0">Savings goals</h2><button type="button" id="newGoalBtn">+ New goal</button></div>`;
+  if (!goals.length) {
+    html += `<p class="hint small">Set a goal like an emergency fund (3–6 months of expenses), a trip or a gadget, and track how close you are.</p>`;
+  }
+  goals.forEach(g => {
+    const saved = goalSaved(g);
+    const pct = Math.min(100, Math.round(saved / g.target * 100));
+    const left = round2(g.target - saved);
+    let sub;
+    if (left <= 0) sub = '🎉 Reached!';
+    else if (g.deadline) {
+      const months = monthsUntil(g.deadline);
+      const when = new Date(g.deadline + '-01').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+      sub = months > 0 ? `${fmt(left)} to go · save ${fmt(Math.ceil(left / months))}/month to reach it by ${when}` : `${fmt(left)} to go · target date (${when}) has passed`;
+    } else sub = `${fmt(left)} to go`;
+    html += `<button type="button" class="goal${left <= 0 ? ' done' : ''}" data-goal="${g.id}">
+      <div class="g-top"><span>${g.icon || '🎯'} ${esc(g.name)}</span><span>${fmt(saved)} <small style="color:var(--muted);font-weight:400">/ ${fmt(g.target)}</small></span></div>
+      <div class="bar"><span style="width:${pct}%"></span></div><div class="g-sub">${pct}% · ${sub}</div></button>`;
+  });
+  box.innerHTML = html;
+}
+let editingGoal = null;
+function avgMonthlyExpenses() {
+  // average of the last 3 complete months that have expenses, else this month so far
+  const now = new Date(), totals = [];
+  for (let i = 1; i <= 3; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = monthKey(d.getFullYear(), d.getMonth());
+    const t = entries.filter(e => e.type === 'expense' && e.date.startsWith(key)).reduce((s, e) => s + e.amount, 0);
+    if (t) totals.push(t);
+  }
+  if (!totals.length) return entries.filter(e => e.type === 'expense' && e.date.startsWith(monthKey(now.getFullYear(), now.getMonth()))).reduce((s, e) => s + e.amount, 0);
+  return totals.reduce((a, b) => a + b, 0) / totals.length;
+}
+function openGoal(g) {
+  editingGoal = g ? g.id : null;
+  $('goalTitle').textContent = g ? 'Edit goal' : 'New goal';
+  $('goalName').value = g ? g.name : '';
+  $('goalIcon').value = g ? (g.icon || '') : '';
+  $('goalTarget').value = g ? g.target : '';
+  $('goalDeadline').value = g ? (g.deadline || '') : '';
+  $('goalStart').value = g && g.start ? g.start : '';
+  $('goalDelete').hidden = !g;
+  const avg = avgMonthlyExpenses();
+  $('goalSuggest').hidden = !(avg > 0);
+  $('goalSuggest').textContent = `Emergency fund: 6 × your monthly spending = ${fmt(Math.round(avg * 6 / 1000) * 1000)}`;
+  $('goalDialog').showModal();
+}
+$('goalSuggest').addEventListener('click', () => {
+  $('goalTarget').value = Math.round(avgMonthlyExpenses() * 6 / 1000) * 1000;
+  if (!$('goalName').value) { $('goalName').value = 'Emergency fund'; $('goalIcon').value = '🛟'; }
+});
+$('goals').addEventListener('click', e => {
+  if (e.target.closest('#newGoalBtn')) { openGoal(null); return; }
+  const b = e.target.closest('[data-goal]');
+  if (b) openGoal(settings.goals.find(g => g.id === b.dataset.goal));
+});
+$('goalCancel').addEventListener('click', () => $('goalDialog').close());
+$('goalForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('goalName').value.trim();
+  const target = round2(parseFloat($('goalTarget').value));
+  if (!name || !(target > 0)) return;
+  const clash = settings.goals.some(g => g.id !== editingGoal && g.name.toLowerCase() === name.toLowerCase())
+    || SAVING_CATEGORIES.some(c => c.name.toLowerCase() === name.toLowerCase());
+  if (clash) { toast('That name is already used'); return; }
+  const data = { name, icon: $('goalIcon').value.trim() || '🎯', target, deadline: $('goalDeadline').value || '', start: round2(parseFloat($('goalStart').value) || 0) };
+  if (editingGoal) {
+    const old = settings.goals.find(g => g.id === editingGoal);
+    if (old.name !== name) {
+      entries.forEach(x => { if (x.type === 'saving' && x.category === old.name) x.category = name; });
+      settings.recurring = settings.recurring.map(r => r.type === 'saving' && r.category === old.name ? { ...r, category: name } : r);
+      saveEntries();
+    }
+    settings.goals = settings.goals.map(g => g.id === editingGoal ? { ...g, ...data } : g);
+  } else {
+    settings.goals = [...settings.goals, { id: newId(), ...data }];
+  }
+  saveSettings();
+  $('goalDialog').close();
+  render();
+  toast(editingGoal ? 'Goal updated' : 'Goal added. Add money with + → Saving.');
+});
+$('goalDelete').addEventListener('click', () => {
+  settings.goals = settings.goals.filter(g => g.id !== editingGoal);
+  saveSettings();
+  $('goalDialog').close();
+  render();
+  toast('Goal deleted. Its savings entries are kept.');
+});
 
 // ---------- toast ----------
 let toastTimer;
