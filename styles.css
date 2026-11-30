@@ -344,3 +344,14 @@ form input, form select { border-radius: 12px; background: var(--s2); }
 .catlist .kind.need { border-color: #0f766e; } .catlist .kind.want { border-color: #d97706; }
 .catlist .catbudget { border: 1px solid var(--line); border-radius: 10px; background: var(--s2); color: var(--text); font: inherit; font-size: 14px; }
 .catlist .catname { min-width: 0; }
+.safe-line { max-width: 560px; margin: 10px auto 0; text-align: center; font-size: 14px; background: rgba(255,255,255,.14); border-radius: 999px; padding: 6px 12px; }
+body[data-tab="activity"] .safe-line { display: none !important; }
+.typechips { display: flex; gap: 8px; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
+.typechips::-webkit-scrollbar { display: none; }
+.typechips button { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.typechips button[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.recent-list { margin: 8px 0 0; }
+.recent-list .item { box-shadow: none; padding: 10px 0; margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: none; }
+.recent-list li:last-child .item { border-bottom: 0; }
+#recent { margin-bottom: 16px; }
+@media print { #recent, .typechips, .safe-line { display: none !important; } }

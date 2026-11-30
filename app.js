@@ -19,6 +19,9 @@ const SAVING_CATEGORIES = [
   { name: 'SIP / Mutual fund', icon: '📈' },
   { name: 'FD / RD', icon: '🏦' },
   { name: 'PPF / EPF', icon: '🏛️' },
+  { name: 'ELSS (tax saver)', icon: '🧾' },
+  { name: 'Tax-saver FD', icon: '🏦' },
+  { name: 'Sukanya Samriddhi', icon: '👧' },
   { name: 'Gold', icon: '🪙' },
   { name: 'Other savings', icon: '🐷' },
 ];
@@ -43,7 +46,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {} };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} } };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -172,9 +175,15 @@ function render() {
     : (invested ? `Put into savings ${fmt(invested)}` : '');
 
   renderBudget(spent);
+  const safe = safeToSpend(spent, earned);
+  $('safeLine').hidden = !safe;
+  if (safe) $('safeLine').innerHTML = safe.over ? `⚠️ Over your limit · ${safe.daysLeft} ${safe.daysLeft === 1 ? 'day' : 'days'} left`
+    : `<b>${fmt(Math.floor(safe.perDay))}/day</b> safe to spend · ${safe.daysLeft} ${safe.daysLeft === 1 ? 'day' : 'days'} left`;
+  renderRecent(monthItems);
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
   renderGoals();
   renderAnnual();
+  renderTax();
   renderLoans();
   renderNetWorth();
   renderList(monthItems);
@@ -216,7 +225,6 @@ function renderSummary(expenses, spent, money) {
   let html = `<h2>${isYear() ? 'This year' : 'This month'}</h2><div class="stats">
     <div class="stat"><div class="k">Daily average</div><div class="v">${fmt(round2(perDay))}</div></div>
     <div class="stat"><div class="k">Transactions</div><div class="v">${expenses.length}</div></div>
-    ${safeTile(spent, money.earned)}
   </div>`;
 
   if (!isYear()) html += insights(expenses, spent, days, daysSoFar);
@@ -339,6 +347,7 @@ function renderList(monthItems) {
     items = monthItems;
   }
   if (catFilter) items = items.filter(e => e.category === catFilter);
+  if (typeFilter) items = items.filter(e => e.type === typeFilter);
   $('filterBar').hidden = !catFilter;
   if (catFilter) {
     const sum = items.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
@@ -359,20 +368,46 @@ function renderList(monthItems) {
       list.appendChild(li);
     }
     const li = document.createElement('li');
-    const inc = e.type === 'income', sav = e.type === 'saving', tr = e.type === 'transfer';
-    const meta = [e.method, inc ? 'Income' : '', sav ? 'Savings' : '', tr ? 'Transfer · not counted' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
-    li.innerHTML = `<button class="item" data-id="${e.id}">
+    li.innerHTML = itemHTML(e);
+    list.appendChild(li);
+  });
+  const empty = $('empty');
+  empty.hidden = items.length > 0;
+  const tname = { expense: 'expenses', income: 'income', saving: 'savings', transfer: 'transfers' }[typeFilter];
+  empty.textContent = q ? 'No matches.' : tname ? `No ${tname} ${isYear() ? 'this year' : 'this month'}.` : 'Nothing this month. Tap + to add an expense.';
+}
+
+function itemHTML(e, withDay) {
+  const inc = e.type === 'income', sav = e.type === 'saving', tr = e.type === 'transfer';
+  const meta = [withDay ? dayLabel(e.date) : '', e.method, inc ? 'Income' : '', sav ? 'Savings' : '', tr ? 'Transfer · not counted' : '', e.hasReceipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
+  return `<button class="item" data-id="${e.id}">
       <span class="icon">${iconFor(e.category, e.type)}</span>
       <span class="info"><div class="cat">${esc(e.category)}</div>
         ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
         ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</span>
       <span class="amt${inc ? ' income' : sav ? ' saving' : tr ? ' transfer' : ''}">${inc ? '+' : sav ? '→ ' : tr ? '↔ ' : ''}${fmt(e.amount)}</span></button>`;
-    list.appendChild(li);
-  });
-  const empty = $('empty');
-  empty.hidden = items.length > 0;
-  empty.textContent = q ? 'No matches.' : 'Nothing this month. Tap + to add an expense.';
 }
+
+function renderRecent(monthItems) {
+  const items = [...monthItems].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).slice(0, 4);
+  $('recent').hidden = !items.length;
+  $('recent').innerHTML = `<div class="goals-head"><h2 style="margin:0">Recent</h2><button type="button" id="seeAllBtn">See all ›</button></div>
+    <ul class="list recent-list">${items.map(e => `<li>${itemHTML(e, true)}</li>`).join('')}</ul>`;
+}
+$('recent').addEventListener('click', e => {
+  if (e.target.closest('#seeAllBtn')) { setTab('activity'); return; }
+  const b = e.target.closest('.item');
+  if (b) openForm(entries.find(x => x.id === b.dataset.id));
+});
+
+let typeFilter = '';
+$('typeChips').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  typeFilter = b.dataset.tf;
+  [...$('typeChips').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  render();
+});
 
 function dayLabel(iso, withYear) {
   if (iso === today()) return 'Today';
@@ -612,6 +647,7 @@ function renderSettings() {
       <small style="color:var(--muted)">${describeRule(r)}</small></span><button type="button" data-rid="${r.id}">Stop</button></li>`).join('');
   $('recEmpty').hidden = settings.recurring.length > 0;
   renderPinBox();
+  renderTaxPage();
 }
 $('recList').addEventListener('click', e => {
   const b = e.target.closest('button');
@@ -877,6 +913,7 @@ async function restoreJSON(text) {
     loans: [...settings.loans, ...(s.loans || []).filter(a => !settings.loans.some(x => x.id === a.id))],
     assets: [...settings.assets, ...(s.assets || []).filter(a => !settings.assets.some(x => x.id === a.id))],
     nwHistory: { ...(s.nwHistory || {}), ...settings.nwHistory },
+    tax: s.tax && s.tax.on && !(settings.tax || {}).on ? s.tax : settings.tax,
   };
   // receipt photos (backups from version 2 on)
   let photos = 0;
@@ -1029,6 +1066,8 @@ function insights(expenses, spent, days, daysSoFar) {
   // budget status
   const s = safeToSpend(spent, 0);
   if (s && s.over) out.push(`⚠️ You're over this month's budget. Try to keep spending to essentials for the rest of the month (${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'}).`);
+  const tx = taxStatus();
+  if (tx && cur && tx.left > 0 && tx.monthsLeft <= 3) out.push(`🧾 ${fmt(tx.left)} of your 80C limit is still unused. Invest by 31 March to save up to ${fmt(Math.round(tx.left * 0.312))} in tax (30% slab).`);
   if (!out.length) return '';
   return `<h2 style="margin-top:14px">Insights</h2><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
@@ -1551,6 +1590,8 @@ function renderSettingsRows() {
   const n = settings.recurring.length;
   $('sv-rec').textContent = n ? `${n} active ${n === 1 ? 'repeat' : 'repeats'}` : 'None';
   $('sv-pin').textContent = settings.pinHash ? 'On' : 'Off';
+  const tx = taxStatus();
+  $('sv-tax').textContent = tx ? `${fmt(tx.used)} of ₹1.5L used this year` : 'Off · for the old tax regime';
   $('sv-theme').textContent = { auto: 'Auto', light: 'Light', dark: 'Dark' }[settings.theme] || 'Auto';
   let last = 0;
   try { last = Number(localStorage.getItem('expenses.lastBackup')) || 0; } catch {}
@@ -1560,3 +1601,54 @@ function renderSettingsRows() {
   sb.classList.toggle('due', ago < 0 || ago > 7);
   $('sv-storage').textContent = `Data is stored only on this phone · ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
 }
+
+// ---------- tax saving (80C, old regime) ----------
+const LIMIT_80C = 150000;
+const CATS_80C = ['PPF / EPF', 'ELSS (tax saver)', 'Tax-saver FD', 'Sukanya Samriddhi'];
+function fyStart(d = new Date()) { return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; } // FY starts 1 April
+function taxStatus() {
+  const t = settings.tax || {};
+  if (!t.on) return null;
+  const fy = fyStart();
+  const from = `${fy}-04-01`, to = `${fy + 1}-03-31`;
+  const logged = entries.filter(e => e.type === 'saving' && CATS_80C.includes(e.category) && e.date >= from && e.date <= to)
+    .reduce((s, e) => s + e.amount, 0);
+  const other = Number((t.other || {})[fy]) || 0;
+  const used = round2(logged + other);
+  const now = new Date();
+  const monthsLeft = (fy + 1 - now.getFullYear()) * 12 + 2 - now.getMonth() + 1; // months incl. this one until March
+  return { fy, logged: round2(logged), other, used, left: Math.max(0, round2(LIMIT_80C - used)), monthsLeft: Math.max(1, monthsLeft) };
+}
+function renderTax() {
+  const tx = taxStatus();
+  $('tax').hidden = !tx;
+  if (!tx) return;
+  const pct = Math.min(100, tx.used / LIMIT_80C * 100);
+  const label = `FY ${tx.fy}–${String(tx.fy + 1).slice(2)}`;
+  let html = `<div class="goals-head"><h2 style="margin:0">Tax saving · 80C</h2><button type="button" id="taxEditBtn">Edit</button></div>
+    <div class="g-top" style="display:flex;justify-content:space-between;margin-top:10px;font-weight:600"><span>${fmt(tx.used)} used</span><span>of ${fmt(LIMIT_80C)}</span></div>
+    <div class="bar" style="height:8px;margin-top:6px"><span style="width:${pct}%;${tx.left ? '' : 'background:var(--income)'}"></span></div>
+    <p class="hint small">${label} · logged ${fmt(tx.logged)}${tx.other ? ` + other ${fmt(tx.other)}` : ''}. `;
+  html += tx.left
+    ? `${fmt(tx.left)} left: about ${fmt(Math.ceil(tx.left / tx.monthsLeft))}/month until 31 March.</p>`
+    : `🎉 Limit fully used for this year.</p>`;
+  $('tax').innerHTML = html;
+}
+$('tax').addEventListener('click', e => { if (e.target.closest('#taxEditBtn')) { setTab('settings'); openSubpage('tax'); } });
+function renderTaxPage() {
+  const t = settings.tax || { on: false, other: {} };
+  $('taxOn').checked = !!t.on;
+  $('taxMore').hidden = !t.on;
+  const v = (t.other || {})[fyStart()];
+  $('taxOther').value = v > 0 ? v : '';
+}
+$('taxOn').addEventListener('change', () => {
+  settings.tax = { other: {}, ...(settings.tax || {}), on: $('taxOn').checked };
+  saveSettings(); renderTaxPage(); render();
+});
+$('taxOther').addEventListener('input', () => {
+  const v = parseFloat($('taxOther').value);
+  const t = { other: {}, ...(settings.tax || {}) };
+  t.other = { ...t.other, [fyStart()]: v > 0 ? round2(v) : 0 };
+  settings.tax = t; saveSettings(); render();
+});

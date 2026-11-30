@@ -28,6 +28,7 @@
       <div class="budget-bar"><span id="budgetFill"></span></div>
       <div id="budgetText" class="budget-text"></div>
     </div>
+    <div id="safeLine" class="safe-line" hidden></div>
   </header>
 
   <main>
@@ -36,12 +37,20 @@
         <span id="backupNagText"></span>
         <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
       </div>
+      <section id="recent" class="card" hidden></section>
       <section id="summary" class="card"></section>
       <p id="homeEmpty" class="empty" hidden>Nothing here yet. Tap + to add your first entry.</p>
     </div>
 
     <div class="view" data-view="activity">
       <input id="search" class="search" type="search" placeholder="Search all months: note, category, amount…">
+      <div id="typeChips" class="typechips" role="group" aria-label="Show">
+        <button type="button" data-tf="" aria-pressed="true">All</button>
+        <button type="button" data-tf="expense" aria-pressed="false">Expenses</button>
+        <button type="button" data-tf="income" aria-pressed="false">Income</button>
+        <button type="button" data-tf="saving" aria-pressed="false">Savings</button>
+        <button type="button" data-tf="transfer" aria-pressed="false">Transfers</button>
+      </div>
       <div id="filterBar" class="filterbar" hidden><span id="filterText"></span><button id="clearFilter" type="button">✕ Clear</button></div>
       <ul id="list" class="list"></ul>
       <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
@@ -51,6 +60,7 @@
       <h1 class="page-title">Plan</h1>
       <section id="networth" class="card"></section>
       <section id="goals" class="card"></section>
+      <section id="tax" class="card" hidden></section>
       <section id="annual" class="card"></section>
       <section id="loans" class="card"></section>
     </div>
@@ -62,6 +72,7 @@
         <div class="group">
           <button type="button" class="srow" data-sub="budget"><span class="em">💰</span><span class="st"><b>Monthly budget</b><small id="sv-budget"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="categories"><span class="em">🏷️</span><span class="st"><b>Categories</b><small id="sv-cats"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="tax"><span class="em">🧾</span><span class="st"><b>Tax saving (80C)</b><small id="sv-tax"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="recurring"><span class="em">🔁</span><span class="st"><b>Recurring</b><small id="sv-rec"></small></span><span class="ch">›</span></button>
         </div>
         <div class="group-label">Data</div>
@@ -97,6 +108,21 @@
             <input id="newCatName" type="text" maxlength="20" placeholder="New category" aria-label="Category name">
             <button type="button" id="addCatBtn" class="secondary">Add</button>
           </div>
+        </div>
+      </section>
+
+      <section class="subpage" data-page="tax" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Tax saving (80C)</h1></div>
+        <div class="card">
+          <label class="check"><input id="taxOn" type="checkbox"> Track my 80C limit (₹1,50,000 a year)</label>
+          <p class="hint small">Only useful on the <b>old tax regime</b>. The new regime has no 80C deduction, so leave this off if you're on it.</p>
+        </div>
+        <div class="card" id="taxMore">
+          <label class="flabel">Other 80C this financial year (₹)
+            <input id="taxOther" type="number" inputmode="decimal" min="0" step="1" placeholder="0">
+          </label>
+          <p class="hint small">Things you don't log as entries: EPF cut from your salary, life insurance premiums, home loan principal, children's tuition fees. Check your payslip for EPF.</p>
+          <p class="hint small">Counted automatically: Saving entries under <b>PPF / EPF</b>, <b>ELSS (tax saver)</b>, <b>Tax-saver FD</b> and <b>Sukanya Samriddhi</b>, from 1 April to 31 March.</p>
         </div>
       </section>
 
