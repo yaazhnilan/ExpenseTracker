@@ -12,8 +12,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-tab="home">
   <header class="top">
+    <button id="periodBtn" class="period" aria-label="Switch between month and year view">Month</button>
     <div class="toprow">
       <button id="prevMonth" class="nav" aria-label="Previous month">‹</button>
       <div class="month">
@@ -27,52 +28,150 @@
       <div class="budget-bar"><span id="budgetFill"></span></div>
       <div id="budgetText" class="budget-text"></div>
     </div>
-    <button id="settingsBtn" class="gear" aria-label="Settings">⚙︎</button>
-    <button id="periodBtn" class="period" aria-label="Switch between month and year view">Month</button>
   </header>
 
   <main>
-    <div id="backupNag" class="nag" hidden>
-      <span id="backupNagText"></span>
-      <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
-    </div>
-    <section id="summary" class="card"></section>
-    <section id="goals" class="card"></section>
-    <section id="annual" class="card"></section>
-    <section id="loans" class="card"></section>
-    <section id="networth" class="card"></section>
-    <section>
-      <div class="list-head">
-        <h2>Transactions</h2>
+    <div class="view" data-view="home">
+      <div id="backupNag" class="nag" hidden>
+        <span id="backupNagText"></span>
+        <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
       </div>
+      <section id="summary" class="card"></section>
+      <p id="homeEmpty" class="empty" hidden>Nothing here yet. Tap + to add your first entry.</p>
+    </div>
+
+    <div class="view" data-view="activity">
       <input id="search" class="search" type="search" placeholder="Search all months: note, category, amount…">
       <div id="filterBar" class="filterbar" hidden><span id="filterText"></span><button id="clearFilter" type="button">✕ Clear</button></div>
       <ul id="list" class="list"></ul>
       <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
-    </section>
-    <section class="card backup">
-      <h2>Backup</h2>
-      <p class="hint">Your data is stored only on this phone. A full backup saves everything (entries, receipt photos, budgets, goals, categories, recurring, theme) in one file you can restore on any phone.</p>
-      <p id="storageInfo" class="hint small" style="margin:-6px 0 12px"></p>
-      <div class="row">
-        <button id="backupBtn" class="primary">Full backup</button>
-        <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.csv,text/csv" hidden></label>
-        <button id="exportBtn" class="secondary">Export CSV</button>
+    </div>
+
+    <div class="view" data-view="plan">
+      <h1 class="page-title">Plan</h1>
+      <section id="networth" class="card"></section>
+      <section id="goals" class="card"></section>
+      <section id="annual" class="card"></section>
+      <section id="loans" class="card"></section>
+    </div>
+
+    <div class="view" data-view="settings">
+      <div id="settingsHome">
+        <h1 class="page-title">Settings</h1>
+        <div class="group-label">Money</div>
+        <div class="group">
+          <button type="button" class="srow" data-sub="budget"><span class="em">💰</span><span class="st"><b>Monthly budget</b><small id="sv-budget"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="categories"><span class="em">🏷️</span><span class="st"><b>Categories</b><small id="sv-cats"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="recurring"><span class="em">🔁</span><span class="st"><b>Recurring</b><small id="sv-rec"></small></span><span class="ch">›</span></button>
+        </div>
+        <div class="group-label">Data</div>
+        <div class="group">
+          <button type="button" class="srow" data-sub="backup"><span class="em">🛟</span><span class="st"><b>Backup &amp; restore</b><small id="sv-backup"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="backup" data-to="exportCard"><span class="em">📤</span><span class="st"><b>Export</b><small>CSV for spreadsheets · PDF report</small></span><span class="ch">›</span></button>
+        </div>
+        <div class="group-label">Security &amp; look</div>
+        <div class="group">
+          <button type="button" class="srow" data-sub="pin"><span class="em">🔒</span><span class="st"><b>PIN lock</b><small id="sv-pin"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="theme"><span class="em">🌓</span><span class="st"><b>Theme</b><small id="sv-theme"></small></span><span class="ch">›</span></button>
+        </div>
+        <p id="sv-storage" class="hint small" style="padding:10px 6px"></p>
       </div>
-      <p class="hint small">Restore accepts a full backup (.json) or a CSV. Entries you already have are skipped. CSV is handy for opening in a spreadsheet.</p>
-    </section>
+
+      <section class="subpage" data-page="budget" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Monthly budget</h1></div>
+        <div class="card">
+          <label class="flabel">Monthly budget (₹)
+            <input id="budgetInput" type="number" inputmode="decimal" min="0" step="1" placeholder="No budget">
+          </label>
+          <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over. Per-category limits are under Categories.</p>
+        </div>
+      </section>
+
+      <section class="subpage" data-page="categories" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Categories</h1></div>
+        <div class="card">
+          <p class="hint small" style="margin-top:0">Tap a name to rename · Need/Want · optional monthly limit</p>
+          <ul id="catList" class="catlist"></ul>
+          <div class="row addcat">
+            <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">
+            <input id="newCatName" type="text" maxlength="20" placeholder="New category" aria-label="Category name">
+            <button type="button" id="addCatBtn" class="secondary">Add</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="subpage" data-page="recurring" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Recurring</h1></div>
+        <div class="card">
+          <ul id="recList" class="catlist"></ul>
+          <p id="recEmpty" class="hint small">None yet. Pick Daily, Weekly or Monthly under "Repeat" when adding an entry.</p>
+        </div>
+      </section>
+
+      <section class="subpage" data-page="backup" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Backup &amp; export</h1></div>
+        <div id="backupStatus" class="warnbar"></div>
+        <div class="card">
+          <h3>Full backup</h3>
+          <p class="hint">One file with everything: entries, receipt photos, budgets, goals, loans, categories, recurring and theme. Restore it on any phone.</p>
+          <div class="btnrow">
+            <button id="backupBtn" type="button" class="primary">Back up now</button>
+            <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.csv,text/csv" hidden></label>
+          </div>
+          <p class="hint small">Restore accepts a full backup (.json) or a CSV. Entries you already have are skipped.</p>
+        </div>
+        <div class="card" id="exportCard">
+          <h3>Export</h3>
+          <p class="hint">For spreadsheets or sharing. Doesn't include settings or photos.</p>
+          <div class="btnrow">
+            <button id="exportBtn" type="button" class="secondary">Export CSV</button>
+            <button id="pdfBtn" type="button" class="secondary">PDF report</button>
+          </div>
+          <p class="hint small">The PDF report covers the month (or year) selected on Home.</p>
+        </div>
+        <div class="card">
+          <h3>Storage</h3>
+          <p id="storageInfo" class="hint" style="margin:0"></p>
+        </div>
+      </section>
+
+      <section class="subpage" data-page="pin" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>PIN lock</h1></div>
+        <div class="card"><div id="pinBox"></div></div>
+      </section>
+
+      <section class="subpage" data-page="theme" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Theme</h1></div>
+        <div class="card">
+          <div class="seg" id="themeSeg">
+            <button type="button" data-theme="auto">Auto</button>
+            <button type="button" data-theme="light">Light</button>
+            <button type="button" data-theme="dark">Dark</button>
+          </div>
+          <p class="hint small">Auto follows your phone's light or dark setting.</p>
+        </div>
+      </section>
+    </div>
   </main>
 
-  <button id="addBtn" class="fab" aria-label="Add">+</button>
+  <button id="addBtn" class="fab" aria-label="Add entry">+</button>
+
+  <nav class="tabbar" id="tabbar">
+    <button type="button" data-tab="home" aria-current="page"><i>🏠</i>Home</button>
+    <button type="button" data-tab="activity"><i>📋</i>Activity</button>
+    <button type="button" data-tab="plan"><i>🎯</i>Plan</button>
+    <button type="button" data-tab="settings"><i>⚙️</i>Settings</button>
+  </nav>
 
   <dialog id="dialog">
     <form id="form" method="dialog">
-      <div class="seg" id="typeSeg">
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="formTitle">Add entry</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div><div class="seg" id="typeSeg">
         <button type="button" data-type="expense" aria-pressed="true">Expense</button>
         <button type="button" data-type="income" aria-pressed="false">Income</button>
         <button type="button" data-type="saving" aria-pressed="false">Saving</button>
         <button type="button" data-type="transfer" aria-pressed="false">Transfer</button>
-      </div>
+      </div></div>
+      <div class="sheet-body">
       <div id="quickBox" hidden>
         <label>Quick add</label>
         <div id="quickPicker" class="chips quick"></div>
@@ -109,56 +208,16 @@
         </div>
         <p id="repeatHint" class="hint small"></p>
       </div>
-      <div class="row actions">
-        <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
-        <button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button>
-        <span class="spacer"></span>
-        <button type="button" id="cancelBtn" class="secondary">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <div class="sheet-extra"><button type="button" id="deleteBtn" class="danger" hidden>Delete</button><button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button></div>
       </div>
-    </form>
-  </dialog>
-
-  <dialog id="settings">
-    <form id="settingsForm" method="dialog">
-      <h2>Settings</h2>
-      <label>Monthly budget (₹)
-        <input id="budgetInput" type="number" inputmode="decimal" min="0" step="1" placeholder="No budget">
-      </label>
-      <p class="hint small">Leave empty for no budget. You'll get a warning at 80% and when you go over.</p>
-
-      <label>Expense categories <small>(tap a name to rename · Need/Want · optional monthly limit)</small></label>
-      <ul id="catList" class="catlist"></ul>
-      <div class="row addcat">
-        <input id="newCatIcon" type="text" maxlength="4" placeholder="🙂" aria-label="Icon (emoji)">
-        <input id="newCatName" type="text" maxlength="20" placeholder="New category" aria-label="Category name">
-        <button type="button" id="addCatBtn" class="secondary">Add</button>
-      </div>
-
-      <label>Recurring every month</label>
-      <ul id="recList" class="catlist"></ul>
-      <p id="recEmpty" class="hint small">None yet. Pick Daily, Weekly or Monthly under "Repeat" when adding an entry.</p>
-
-      <label>PIN lock</label>
-      <div id="pinBox"></div>
-
-      <label>Theme</label>
-      <div class="seg" id="themeSeg">
-        <button type="button" data-theme="auto">Auto</button>
-        <button type="button" data-theme="light">Light</button>
-        <button type="button" data-theme="dark">Dark</button>
-      </div>
-
-      <div class="row actions">
-        <span class="spacer"></span>
-        <button type="submit" class="primary">Done</button>
-      </div>
+      <div class="sheet-foot"><button type="button" id="cancelBtn" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
   <dialog id="loanDialog">
     <form id="loanForm" method="dialog">
-      <h2 id="loanTitle">Loan</h2>
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="loanTitle">Loan</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
       <label>Name
         <input id="loanName" type="text" maxlength="30" required placeholder="Home loan, Car loan, Personal loan…">
       </label>
@@ -180,18 +239,16 @@
       </label>
       <div id="prepayOut" class="calc"></div>
       <p class="hint small">The balance goes down automatically each month by your EMI. Edit it any time to match your bank statement.</p>
-      <div class="row actions">
-        <button type="button" id="loanDelete" class="danger" hidden>Delete</button>
-        <span class="spacer"></span>
-        <button type="button" id="loanCancel" class="secondary">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <div class="sheet-extra"><button type="button" id="loanDelete" class="danger" hidden>Delete</button></div>
       </div>
+      <div class="sheet-foot"><button type="button" id="loanCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
   <dialog id="assetDialog">
     <form id="assetForm" method="dialog">
-      <h2 id="assetTitle">Asset</h2>
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="assetTitle">Asset</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
       <label>Name
         <input id="assetName" type="text" maxlength="30" required placeholder="SBI savings, HDFC FD, Mutual funds…">
       </label>
@@ -202,18 +259,16 @@
         <input id="assetValue" type="number" inputmode="decimal" min="0" step="1" required>
       </label>
       <p class="hint small">Update values once a month (e.g. from your bank app or MF statement) to track net worth over time.</p>
-      <div class="row actions">
-        <button type="button" id="assetDelete" class="danger" hidden>Delete</button>
-        <span class="spacer"></span>
-        <button type="button" id="assetCancel" class="secondary">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <div class="sheet-extra"><button type="button" id="assetDelete" class="danger" hidden>Delete</button></div>
       </div>
+      <div class="sheet-foot"><button type="button" id="assetCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
   <dialog id="annualDialog">
     <form id="annualForm" method="dialog">
-      <h2 id="annualTitle">Yearly expense</h2>
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="annualTitle">Yearly expense</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
       <label>Name
         <input id="annualName" type="text" maxlength="30" required placeholder="Car insurance, School fees, Diwali…">
       </label>
@@ -226,18 +281,16 @@
       <label>Due in
         <select id="annualMonth"></select>
       </label>
-      <div class="row actions">
-        <button type="button" id="annualDelete" class="danger" hidden>Delete</button>
-        <span class="spacer"></span>
-        <button type="button" id="annualCancel" class="secondary">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <div class="sheet-extra"><button type="button" id="annualDelete" class="danger" hidden>Delete</button></div>
       </div>
+      <div class="sheet-foot"><button type="button" id="annualCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
   <dialog id="goalDialog">
     <form id="goalForm" method="dialog">
-      <h2 id="goalTitle">New goal</h2>
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="goalTitle">New goal</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
       <label>Name
         <input id="goalName" type="text" maxlength="30" required placeholder="Emergency fund, Trip, Bike…">
       </label>
@@ -255,12 +308,9 @@
         <input id="goalStart" type="number" inputmode="decimal" min="0" step="1" placeholder="0">
       </label>
       <p class="hint small">Add money to a goal with + → Saving → pick the goal.</p>
-      <div class="row actions">
-        <button type="button" id="goalDelete" class="danger" hidden>Delete</button>
-        <span class="spacer"></span>
-        <button type="button" id="goalCancel" class="secondary">Cancel</button>
-        <button type="submit" class="primary">Save</button>
+        <div class="sheet-extra"><button type="button" id="goalDelete" class="danger" hidden>Delete</button></div>
       </div>
+      <div class="sheet-foot"><button type="button" id="goalCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 

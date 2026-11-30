@@ -180,6 +180,8 @@ function render() {
   renderList(monthItems);
   renderStorageInfo();
   renderBackupNag();
+  renderSettingsRows();
+  $('homeEmpty').hidden = monthItems.length > 0;
 }
 
 function renderBudget(spent) {
@@ -323,7 +325,7 @@ $('summary').addEventListener('click', e => {
   if (!row) return;
   catFilter = catFilter === row.dataset.filter ? '' : row.dataset.filter;
   render();
-  if (catFilter) $('search').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (catFilter) setTab('activity');
 });
 $('clearFilter').addEventListener('click', () => { catFilter = ''; render(); });
 
@@ -475,6 +477,7 @@ function describeRule(r) {
 const LAST_METHOD_KEY = 'expenses.lastMethod';
 function openForm(entry, asCopy) {
   editingId = entry && !asCopy ? entry.id : null;
+  $('formTitle').textContent = editingId ? 'Edit entry' : (asCopy ? 'Copy entry' : 'Add entry');
   $('amount').value = entry ? entry.amount : '';
   const inView = isYear() ? viewYear === new Date().getFullYear() : isCurrentMonth();
   $('date').value = entry && !asCopy ? entry.date
@@ -678,7 +681,6 @@ document.addEventListener('visibilitychange', () => {
   if (Date.now() - hiddenAt > 60000) showLock();
   if (applyRecurring()) render();
 });
-$('settingsBtn').addEventListener('click', () => { renderSettings(); $('settings').showModal(); });
 $('budgetInput').addEventListener('input', () => {
   const v = parseFloat($('budgetInput').value);
   settings.budget = v > 0 ? round2(v) : 0;
@@ -744,7 +746,6 @@ $('themeSeg').addEventListener('click', e => {
   settings.theme = b.dataset.theme;
   saveSettings(); applyTheme(); renderSettings();
 });
-$('settingsForm').addEventListener('submit', () => render());
 
 // ---------- CSV backup ----------
 const csvCell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
@@ -896,6 +897,10 @@ function renderBackupNag() {
   try { last = Number(localStorage.getItem('expenses.lastBackup')) || 0; } catch {}
   const due = entries.length >= 5 && Date.now() - last > WEEK;
   $('backupNag').hidden = !due;
+  const ago = last ? Math.floor((Date.now() - last) / 86400000) : -1;
+  $('backupStatus').textContent = ago < 0 ? "⏰ You haven't backed up yet. Back up weekly so a lost phone doesn't mean lost data."
+    : ago === 0 ? '✅ Backed up today.' : `${due ? '⏰' : '✅'} Last backup was ${ago} ${ago === 1 ? 'day' : 'days'} ago.${due ? " Back up weekly so a lost phone doesn't mean lost data." : ''}`;
+  $('backupStatus').classList.toggle('due', ago < 0 || due);
   if (due) {
     const days = last ? Math.floor((Date.now() - last) / 86400000) : 0;
     $('backupNagText').textContent = last ? `Last backup was ${days} days ago.` : `You haven't backed up yet.`;
@@ -927,7 +932,7 @@ function moneyPlan(expenses, spent, { earned }) {
   if (sp < 20 && wp > 30) tips.push(`Cutting wants by ${fmt(round2(Math.min(wants - earned * 0.3, earned * 0.2 - saved)))} would get savings to 20%.`);
   else if (sp < 20) tips.push(`Saving ${fmt(round2(earned * 0.2 - saved))} more would reach 20%.`);
   else tips.push('Nice, you are saving at least 20% of your income.');
-  return html + `<p class="hint small">${tips.join(' ')} Need/Want for each category can be changed in ⚙︎ Settings.</p>`;
+  return html + `<p class="hint small">${tips.join(' ')} Need/Want for each category can be changed in Settings → Categories.</p>`;
 }
 
 function savingsRate(key) {
@@ -1504,3 +1509,54 @@ function renderStorageInfo() {
   if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
   cleanupReceipts().catch(() => {});
 })();
+
+// ---------- tabs, settings pages, sheets ----------
+function setTab(tab) {
+  closeSubpage(true);
+  document.body.dataset.tab = tab;
+  [...$('tabbar').children].forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === tab));
+  if (tab === 'settings') renderSettings();
+  window.scrollTo(0, 0);
+}
+$('tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
+
+function openSubpage(name, focusId) {
+  renderSettings();
+  $('settingsHome').hidden = true;
+  document.querySelectorAll('.subpage').forEach(p => { p.hidden = p.dataset.page !== name; });
+  document.body.classList.add('in-sub');
+  history.pushState({ sub: name }, '');
+  window.scrollTo(0, 0);
+  if (focusId) setTimeout(() => $(focusId).scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+}
+function closeSubpage(silent) {
+  if (!document.body.classList.contains('in-sub')) return;
+  document.querySelectorAll('.subpage').forEach(p => { p.hidden = true; });
+  $('settingsHome').hidden = false;
+  document.body.classList.remove('in-sub');
+  renderSettingsRows();
+  if (!silent && history.state && history.state.sub) history.back();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', () => closeSubpage(true));
+$('settingsHome').addEventListener('click', e => { const r = e.target.closest('[data-sub]'); if (r) openSubpage(r.dataset.sub, r.dataset.to); });
+document.querySelectorAll('.subpage .back').forEach(b => b.addEventListener('click', () => closeSubpage()));
+document.addEventListener('click', e => { if (e.target.closest('[data-close]')) e.target.closest('dialog').close(); });
+$('pdfBtn').addEventListener('click', printReport);
+
+function renderSettingsRows() {
+  $('sv-budget').textContent = settings.budget > 0 ? `${fmt(settings.budget)} a month · warns at 80%` : 'No budget set';
+  const lim = settings.categories.filter(c => c.budget > 0).length;
+  $('sv-cats').textContent = `${settings.categories.length} categories${lim ? ` · ${lim} with limits` : ''}`;
+  const n = settings.recurring.length;
+  $('sv-rec').textContent = n ? `${n} active ${n === 1 ? 'repeat' : 'repeats'}` : 'None';
+  $('sv-pin').textContent = settings.pinHash ? 'On' : 'Off';
+  $('sv-theme').textContent = { auto: 'Auto', light: 'Light', dark: 'Dark' }[settings.theme] || 'Auto';
+  let last = 0;
+  try { last = Number(localStorage.getItem('expenses.lastBackup')) || 0; } catch {}
+  const ago = last ? Math.floor((Date.now() - last) / 86400000) : -1;
+  const sb = $('sv-backup');
+  sb.textContent = ago < 0 ? '● Not backed up yet' : ago === 0 ? 'Last backup today' : `${ago > 7 ? '● ' : ''}Last backup ${ago} ${ago === 1 ? 'day' : 'days'} ago`;
+  sb.classList.toggle('due', ago < 0 || ago > 7);
+  $('sv-storage').textContent = `Data is stored only on this phone · ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
+}

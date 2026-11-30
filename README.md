@@ -3,6 +3,7 @@
 A simple, offline expense tracker for your phone. It's a small web app (PWA) that you add to your home screen. It works without internet, and all data stays on your phone.
 
 ## Features
+- Four tabs: Home (month summary), Activity (search and history), Plan (net worth, goals, yearly costs, loans), Settings (budget, categories, backup & export, PIN, theme)
 - Add, edit and delete expenses and income (amount, category, payment method, date, note)
 - Monthly total spent, income, and what's left
 - Monthly budget with a progress bar, an 80% heads-up, and an over-budget warning
@@ -13,7 +14,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - 4-digit PIN lock, asked on open and after a minute in the background
 - 6-month spending trend
 - Duplicate an entry, and undo a delete
-- Light, dark or automatic theme (⚙︎ Settings)
+- Light, dark or automatic theme (Settings tab)
 - Month and Year views (tap the pill top-left); in Year view tap a month to open it
 - Move between months or years with ‹ and ›
 - Rename categories and change their emoji (existing entries follow)
