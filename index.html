@@ -37,6 +37,7 @@
         <span id="backupNagText"></span>
         <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
       </div>
+      <section id="drafts" class="card drafts" hidden></section>
       <section id="recent" class="card" hidden></section>
       <section id="summary" class="card"></section>
       <p id="homeEmpty" class="empty" hidden>Nothing here yet. Tap + to add your first entry.</p>
@@ -78,6 +79,7 @@
         <div class="group-label">Data</div>
         <div class="group">
           <button type="button" class="srow" data-sub="backup"><span class="em">🛟</span><span class="st"><b>Backup &amp; restore</b><small id="sv-backup"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="sms"><span class="em">📩</span><span class="st"><b>Add from bank SMS</b><small id="sv-sms"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="backup" data-to="exportCard"><span class="em">📤</span><span class="st"><b>Export</b><small>CSV for spreadsheets · PDF report</small></span><span class="ch">›</span></button>
         </div>
         <div class="group-label">Security &amp; look</div>
@@ -161,6 +163,37 @@
         </div>
       </section>
 
+      <section class="subpage" data-page="sms" hidden>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Add from bank SMS</h1></div>
+        <div class="card">
+          <p class="hint" style="margin:0">Android doesn't let web apps read your messages, so the app reads an SMS you send to it. It works with any bank, card, UPI app or wallet, and fills in the amount, merchant, UPI/card, date and type. You always review and tap Save, so nothing is added by mistake.</p>
+        </div>
+        <div class="card">
+          <h3>1 · Share an SMS (easiest)</h3>
+          <p class="hint" style="margin:0">Install this app to your home screen first. Then in Messages, long-press a bank SMS → Share → <b>Expenses</b>. A filled-in entry opens. Tap Save.</p>
+        </div>
+        <div class="card">
+          <h3>2 · Paste</h3>
+          <p class="hint" style="margin:0">Copy the SMS, tap <b>+</b> → <b>📋 Paste from bank SMS</b>.</p>
+        </div>
+        <div class="card">
+          <h3>3 · Automatic after every payment</h3>
+          <p class="hint">Use the free app <b>MacroDroid</b> (Play Store) to open the app with a filled-in entry each time a bank SMS arrives:</p>
+          <ol class="steps">
+            <li>MacroDroid → <b>Add macro</b>.</li>
+            <li><b>Trigger</b> → Device events/Communication → <b>SMS received</b> → From: Any number → Content: <b>Contains</b>, tick <b>Regex</b> (or "Use wildcards / regex"), and enter:<code class="copy">debited|credited|spent|withdrawn|sent rs|paid rs|txn</code></li>
+            <li><b>Action</b> → Applications → <b>Open website</b>. Paste the link below, then put the cursor at the very end and use the <b>…</b> (magic text) button to insert <b>SMS message</b>.<code id="smsLink" class="copy"></code><button type="button" id="copySmsLink" class="secondary" style="margin-top:8px">Copy link</button></li>
+            <li>Save the macro. Allow MacroDroid's SMS permission when asked.</li>
+          </ol>
+          <p class="hint small">If Android asks which app opens the link, pick <b>Expenses</b> and "Always". Messages that aren't payments (OTPs, offers, bill reminders, money requests) are ignored. Entries you don't save right away wait under <b>To review</b> on Home.</p>
+        </div>
+        <div class="card">
+          <h3>Try it</h3>
+          <textarea id="smsTry" rows="4" placeholder="Paste any bank SMS here to test"></textarea>
+          <button type="button" id="smsTryBtn" class="primary" style="margin-top:10px;width:100%">Read this SMS</button>
+        </div>
+      </section>
+
       <section class="subpage" data-page="pin" hidden>
         <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>PIN lock</h1></div>
         <div class="card"><div id="pinBox"></div></div>
@@ -198,6 +231,8 @@
         <button type="button" data-type="transfer" aria-pressed="false">Transfer</button>
       </div></div>
       <div class="sheet-body">
+      <div id="smsSource" class="sms-src" hidden></div>
+      <button type="button" id="pasteSms" class="secondary paste-sms">📋 Paste from bank SMS</button>
       <div id="quickBox" hidden>
         <label>Quick add</label>
         <div id="quickPicker" class="chips quick"></div>
@@ -356,6 +391,7 @@
     </div>
   </div>
   <script src="db.js"></script>
+  <script src="sms.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -78,6 +78,11 @@ async function loadData() {
   }
   entries = list.map(e => ({ type: 'expense', method: '', ...e }));
   settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+  try {
+    drafts = (await DB.get('smsDrafts')) || [];
+    smsSeen = (await DB.get('smsSeen')) || [];
+    merchantCats = (await DB.get('merchantCats')) || {};
+  } catch {}
   if (navigator.storage && navigator.storage.persist) {
     try { persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
   }
@@ -190,6 +195,7 @@ function render() {
   renderStorageInfo();
   renderBackupNag();
   renderSettingsRows();
+  renderDrafts();
   $('homeEmpty').hidden = monthItems.length > 0;
 }
 
@@ -512,6 +518,9 @@ function describeRule(r) {
 const LAST_METHOD_KEY = 'expenses.lastMethod';
 function openForm(entry, asCopy) {
   editingId = entry && !asCopy ? entry.id : null;
+  smsCtx = null;
+  $('smsSource').hidden = true;
+  $('pasteSms').hidden = !!editingId;
   $('formTitle').textContent = editingId ? 'Edit entry' : (asCopy ? 'Copy entry' : 'Add entry');
   $('amount').value = entry ? entry.amount : '';
   const inView = isYear() ? viewYear === new Date().getFullYear() : isCurrentMonth();
@@ -577,6 +586,7 @@ $('form').addEventListener('submit', e => {
   if (pendingReceipt === 'remove') { saved.hasReceipt = false; queueWrite(() => DB.deleteReceipt(savedId)); }
   else if (pendingReceipt) { saved.hasReceipt = true; const blob = pendingReceipt; queueWrite(() => DB.putReceipt(savedId, blob)); }
   pendingReceipt = null;
+  if (smsCtx && !wasEditing) finishSms(data);
   saveEntries();
   const [y, m] = data.date.split('-').map(Number);
   viewYear = y; viewMonth = m - 1;
@@ -704,7 +714,7 @@ $('pinPad').addEventListener('click', async e => {
   drawDots();
   if (typed.length === 4) {
     const ok = (await hashPin(typed, settings.pinSalt)) === settings.pinHash;
-    if (ok) { $('lock').hidden = true; typed = ''; }
+    if (ok) { $('lock').hidden = true; typed = ''; if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); } }
     else {
       const d = $('pinDots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
       typed = ''; setTimeout(drawDots, 300);
@@ -1545,6 +1555,7 @@ function renderStorageInfo() {
   showLock();
   const autoAdded = applyRecurring();
   render();
+  checkIncoming();
   if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
   cleanupReceipts().catch(() => {});
 })();
@@ -1589,6 +1600,8 @@ function renderSettingsRows() {
   $('sv-cats').textContent = `${settings.categories.length} categories${lim ? ` · ${lim} with limits` : ''}`;
   const n = settings.recurring.length;
   $('sv-rec').textContent = n ? `${n} active ${n === 1 ? 'repeat' : 'repeats'}` : 'None';
+  $('sv-sms').textContent = drafts.length ? `● ${drafts.length} waiting for review` : 'Share, paste or auto-add after each payment';
+  $('sv-sms').classList.toggle('due', drafts.length > 0);
   $('sv-pin').textContent = settings.pinHash ? 'On' : 'Off';
   const tx = taxStatus();
   $('sv-tax').textContent = tx ? `${fmt(tx.used)} of ₹1.5L used this year` : 'Off · for the old tax regime';
@@ -1651,4 +1664,133 @@ $('taxOther').addEventListener('input', () => {
   const t = { other: {}, ...(settings.tax || {}) };
   t.other = { ...t.other, [fyStart()]: v > 0 ? round2(v) : 0 };
   settings.tax = t; saveSettings(); render();
+});
+
+// ---------- add from bank SMS ----------
+let drafts = [], smsSeen = [], merchantCats = {}, smsCtx = null, afterUnlock = null;
+const saveSmsState = () => {
+  const snap = JSON.parse(JSON.stringify({ drafts, smsSeen: smsSeen.slice(-300), merchantCats }));
+  return queueWrite(async () => { await DB.set('smsDrafts', snap.drafts); await DB.set('smsSeen', snap.smsSeen); await DB.set('merchantCats', snap.merchantCats); });
+};
+function smsHash(t) {
+  const n = String(t).replace(/\s+/g, ' ').trim().toLowerCase();
+  let h = 5381; for (let i = 0; i < n.length; i++) h = ((h << 5) + h + n.charCodeAt(i)) | 0;
+  return 'h' + (h >>> 0).toString(36) + n.length;
+}
+function whenUnlocked(fn) { if ($('lock').hidden) fn(); else afterUnlock = fn; }
+
+function smsCategory(p, text) {
+  const names = catsFor(p.type).map(c => c.name);
+  if (p.category && names.includes(p.category)) return p.category;
+  if (p.type === 'expense') {
+    const learned = merchantCats[(p.merchant || '').toLowerCase()];
+    if (learned && names.includes(learned)) return learned;
+    const g = SMS.guessCategory({ ...p, raw: text }, names);
+    if (g) return g;
+  }
+  return names.find(n => /^other/i.test(n)) || names[0];
+}
+function prefillFromSms(p, text) {
+  form.type = p.type;
+  form.category = smsCategory(p, text);
+  form.method = p.method || '';
+  $('amount').value = p.amount;
+  $('date').value = p.date;
+  const acct = p.account ? `${p.bank ? p.bank + ' ' : ''}··${p.account}` : p.bank;
+  $('note').value = [p.merchant, acct].filter(Boolean).join(' · ').slice(0, 100);
+  renderFormPickers();
+  renderQuick();
+  $('quickBox').hidden = true;
+  $('pasteSms').hidden = true;
+  const src = $('smsSource');
+  src.hidden = false;
+  src.innerHTML = `<b>From SMS</b> · check the details, pick a category, then Save.<div class="sms-text">${esc(text)}</div>`;
+  smsCtx = { p, text, h: smsHash(text), draftId: smsCtx && smsCtx.draftId };
+}
+function finishSms(data) {
+  const ctx = smsCtx; smsCtx = null;
+  if (ctx.p.merchant && data.type === 'expense') merchantCats[ctx.p.merchant.toLowerCase()] = data.category;
+  if (!smsSeen.includes(ctx.h)) smsSeen.push(ctx.h);
+  drafts = drafts.filter(d => d.id !== ctx.draftId && d.h !== ctx.h);
+  saveSmsState();
+}
+function openDraft(d) {
+  openForm(null);
+  $('formTitle').textContent = 'Review from SMS';
+  smsCtx = { draftId: d.id };
+  prefillFromSms(d.p, d.text);
+}
+function handleIncomingSms(text) {
+  text = String(text || '').trim();
+  if (!text) return;
+  const p = SMS.parseSMS(text);
+  if (!p) { toast('No payment found in that message'); return; }
+  const h = smsHash(text);
+  if (smsSeen.includes(h)) { toast('This SMS was already added'); return; }
+  let d = drafts.find(x => x.h === h);
+  if (!d) { d = { id: newId(), h, text, p, at: Date.now() }; drafts.unshift(d); saveSmsState(); }
+  render();
+  whenUnlocked(() => { if (document.body.dataset.tab === 'settings') setTab('home'); openDraft(d); });
+}
+function checkIncoming() {
+  let text = '';
+  const q = new URLSearchParams(location.search);
+  if (q.has('text') || q.has('sms') || q.has('title')) text = [q.get('title'), q.get('text'), q.get('sms')].filter(Boolean).join(' ');
+  if (location.hash.startsWith('#sms=')) {
+    const raw = location.hash.slice(5);
+    try { text = decodeURIComponent(raw.replace(/\+/g, ' ')); } catch { text = raw; }
+  }
+  if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+  if (text) handleIncomingSms(text);
+}
+window.addEventListener('hashchange', checkIncoming);
+
+$('pasteSms').addEventListener('click', async () => {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch {}
+  if (!t || !SMS.parseSMS(t)) t = prompt('Paste the bank SMS here') || '';
+  if (!t.trim()) return;
+  const p = SMS.parseSMS(t);
+  if (!p) { toast('No payment found in that message'); return; }
+  if (smsSeen.includes(smsHash(t))) toast('Heads up: this SMS was already added once');
+  prefillFromSms(p, t);
+});
+
+function renderDrafts() {
+  const box = $('drafts');
+  box.hidden = !drafts.length;
+  if (!drafts.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="goals-head"><h2 style="margin:0">📩 To review · ${drafts.length}</h2>${drafts.length > 1 ? '<button type="button" id="draftsClear">Dismiss all</button>' : ''}</div>` +
+    drafts.map(d => {
+      const p = d.p;
+      const sign = p.type === 'income' ? '+' : p.type === 'saving' ? '→ ' : p.type === 'transfer' ? '↔ ' : '';
+      const what = p.merchant || { atm: 'Cash withdrawal', cardbill: 'Credit card bill', salary: 'Salary', refund: 'Refund' }[p.kind] || (p.type === 'income' ? 'Money received' : 'Payment');
+      return `<div class="draft"><button type="button" class="draft-main" data-draft="${d.id}">
+        <span class="d-amt ${p.type}">${sign}${fmt(p.amount)}</span><span class="d-what">${esc(what)}<small>${dayLabel(p.date)}${p.method ? ' · ' + p.method : ''}${p.account ? ' · ··' + esc(p.account) : ''}</small></span>
+        <span class="d-go">Review ›</span></button><button type="button" class="d-x" data-dismiss="${d.id}" aria-label="Dismiss">✕</button></div>`;
+    }).join('');
+}
+$('drafts').addEventListener('click', e => {
+  const o = e.target.closest('[data-draft]');
+  if (o) { openDraft(drafts.find(d => d.id === o.dataset.draft)); return; }
+  const x = e.target.closest('[data-dismiss]');
+  const dismiss = list => { list.forEach(d => { if (!smsSeen.includes(d.h)) smsSeen.push(d.h); }); drafts = drafts.filter(d => !list.includes(d)); saveSmsState(); render(); };
+  if (x) { const d = drafts.find(d => d.id === x.dataset.dismiss); const before = [...drafts]; dismiss([d]); toast('Dismissed', 'Undo', () => { drafts = before; smsSeen = smsSeen.filter(h => h !== d.h); saveSmsState(); render(); }); return; }
+  if (e.target.closest('#draftsClear')) { const before = [...drafts]; dismiss([...drafts]); toast('All dismissed', 'Undo', () => { drafts = before; smsSeen = smsSeen.filter(h => !before.some(d => d.h === h)); saveSmsState(); render(); }); }
+});
+
+const smsLink = () => location.origin + location.pathname.replace(/index\.html$/, '') + '#sms=';
+$('smsLink').textContent = smsLink();
+$('copySmsLink').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(smsLink()); toast('Link copied. Now add the SMS message magic text at the end.'); }
+  catch { prompt('Copy this link', smsLink()); }
+});
+$('smsTryBtn').addEventListener('click', () => {
+  const t = $('smsTry').value.trim();
+  if (!t) { $('smsTry').focus(); return; }
+  const p = SMS.parseSMS(t);
+  if (!p) { toast('No payment found in that message'); return; }
+  $('smsTry').value = '';
+  closeSubpage(); setTab('home');
+  openForm(null); $('formTitle').textContent = 'Review from SMS'; prefillFromSms(p, t);
 });

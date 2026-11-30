@@ -3,6 +3,7 @@
 A simple, offline expense tracker for your phone. It's a small web app (PWA) that you add to your home screen. It works without internet, and all data stays on your phone.
 
 ## Features
+- Add from bank SMS (Android): share an SMS to the app, paste it, or auto-open a draft after every payment with MacroDroid (Settings → Add from bank SMS)
 - Four tabs: Home (month summary), Activity (search and history), Plan (net worth, goals, yearly costs, loans), Settings (budget, categories, backup & export, PIN, theme)
 - Add, edit and delete expenses and income (amount, category, payment method, date, note)
 - Monthly total spent, income, and what's left
