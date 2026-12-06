@@ -185,6 +185,7 @@ function render() {
   if (safe) $('safeLine').innerHTML = safe.over ? `⚠️ Over your limit · ${safe.daysLeft} ${safe.daysLeft === 1 ? 'day' : 'days'} left`
     : `<b>${fmt(Math.floor(safe.perDay))}/day</b> safe to spend · ${safe.daysLeft} ${safe.daysLeft === 1 ? 'day' : 'days'} left`;
   renderRecent(monthItems);
+  renderCoach();
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
   renderGoals();
   renderAnnual();
@@ -1081,6 +1082,176 @@ function insights(expenses, spent, days, daysSoFar) {
   if (!out.length) return '';
   return `<h2 style="margin-top:14px">Insights</h2><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
+
+// ---------- save more (savings coach) ----------
+// Looks at the last ~3 months of expenses and suggests concrete ways to save:
+// subscriptions, possible double charges, small impulse buys, food delivery, fees,
+// unusual one-off spikes, weekend splurges, the biggest "want" category and unspent money.
+const fmtR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format;
+const SUB_WORDS = /netflix|spotify|prime video|amazon prime|hotstar|disney|jiocinema|youtube|zee5|sonyliv|apple|icloud|google one|audible|kindle|linkedin|chatgpt|openai|gym|cult\.?fit|swiggy one|zomato gold|subscription|membership|ott/i;
+const DELIVERY_WORDS = /swiggy|zomato|domino|pizza hut|eatsure|faasos|box8|magicpin|uber ?eats|food delivery/i;
+const FEE_WORDS = /late fee|late payment|penalty|fine\b|overdue|convenience fee|surcharge|interest charge|finance charge|bounce|annual fee|joining fee|markup|over ?limit|cheque return|min(imum)? balance/i;
+const merchantOf = e => (e.note || '').split(' · ')[0].toLowerCase().replace(/[0-9#*:/\\._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const titleCase = s => s.replace(/\b\w/g, c => c.toUpperCase());
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return isoOf(d); };
+
+function coachTips() {
+  const from90 = daysAgo(90), from30 = daysAgo(29), now = today();
+  const recent = entries.filter(e => e.type === 'expense' && e.date >= from90 && e.date <= now);
+  const last30 = recent.filter(e => e.date >= from30);
+  const tips = [];
+
+  // 1. Subscriptions and memberships: same merchant, similar amount, in 2+ different months,
+  //    or a known subscription name. Rent/EMI and other "needs" are left alone.
+  const byMerchant = {};
+  entries.filter(e => e.type === 'expense' && e.date >= daysAgo(100) && e.date <= now && merchantOf(e))
+    .forEach(e => (byMerchant[merchantOf(e)] ||= []).push(e));
+  const subs = [];
+  Object.entries(byMerchant).forEach(([m, list]) => {
+    const known = SUB_WORDS.test(m);
+    if (!known && list.every(e => kindOf(e.category) === 'need')) return;
+    if (DELIVERY_WORDS.test(m) && !known) return;
+    if (/rent|emi|loan|electricity|water|gas|maid|school|fees?\b/.test(m)) return;
+    const months = new Set(list.map(e => e.date.slice(0, 7)));
+    const med = median(list.map(e => e.amount));
+    const steady = list.every(e => Math.abs(e.amount - med) <= med * 0.15);
+    const perMonth = list.length / months.size;
+    if ((known && months.size >= 1 && perMonth <= 2) || (months.size >= 2 && steady && perMonth <= 1.5)) {
+      subs.push({ m, name: list[0].note.split(' · ')[0], amount: med, last: list.map(e => e.date).sort().pop() });
+    }
+  });
+  subs.sort((a, b) => b.amount - a.amount).slice(0, 3).forEach(s => tips.push({
+    id: 'sub:' + s.m, icon: '📺', kind: 'Unwanted?', save: s.amount, keep: true, q: s.name,
+    title: `${esc(titleCase(s.name))} · ${fmtR(s.amount)} every month`,
+    text: `That's ${fmtR(Math.round(s.amount * 12))} a year. Still using it? Cancel or switch to a cheaper plan.`,
+  }));
+
+  // 2. Possible double charges: same amount and merchant (or category if no note) within 1 day.
+  const dupSeen = new Set();
+  const cand = last30.filter(e => !e.recurringId && e.amount >= 100).sort((a, b) => a.date.localeCompare(b.date));
+  for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) {
+    const a = cand[i], b = cand[j];
+    if (b.date !== a.date) break;
+    const sameWho = merchantOf(a) ? merchantOf(a) === merchantOf(b) : (!merchantOf(b) && a.category === b.category);
+    if (a.amount === b.amount && sameWho && !dupSeen.has(a.id)) {
+      dupSeen.add(a.id); dupSeen.add(b.id);
+      const who = a.note ? a.note.split(' · ')[0] : a.category;
+      tips.push({ id: `dup:${a.id}:${b.id}`, icon: '👯', kind: 'Check', oneOff: b.amount, keep: true, q: who,
+        title: `Charged twice? ${esc(who)} · ${fmtR(a.amount)}`,
+        text: `Two identical payments on ${new Date(a.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}. If it's a mistake, ask for a refund. If you just logged it twice, delete one.` });
+    }
+  }
+
+  // 3. Food delivery.
+  const deliv = last30.filter(e => DELIVERY_WORDS.test(e.note || ''));
+  const delivTotal = deliv.reduce((s, e) => s + e.amount, 0);
+  if (deliv.length >= 4 && delivTotal >= 1000) tips.push({
+    id: 'delivery', icon: '🛵', kind: 'Cut back', save: Math.round(delivTotal * 0.5 * 0.6), q: (deliv[0].note || '').split(' · ')[0],
+    title: `Food delivery · ${fmtR(round2(delivTotal))} in 30 days`,
+    text: `${deliv.length} orders. Cooking at home for half of them could save about ${fmtR(Math.round(delivTotal * 0.5 * 0.6))} a month (delivery fees and markups add up).` });
+
+  // 4. Lots of small "want" buys.
+  const small = last30.filter(e => e.amount < 300 && kindOf(e.category) === 'want' && !DELIVERY_WORDS.test(e.note || ''));
+  const smallTotal = small.reduce((s, e) => s + e.amount, 0);
+  if (small.length >= 10 && smallTotal >= 1000) {
+    const top = {}; small.forEach(e => { top[e.category] = (top[e.category] || 0) + 1; });
+    const cat = Object.entries(top).sort((a, b) => b[1] - a[1])[0][0];
+    tips.push({ id: 'small', icon: '☕', kind: 'Cut back', save: Math.round(smallTotal / 2), q: cat,
+      title: `${small.length} small buys added up to ${fmtR(round2(smallTotal))}`,
+      text: `Under ${fmtR(300)} each, mostly <b>${esc(cat)}</b>, in the last 30 days. Skipping half of them saves about ${fmtR(Math.round(smallTotal / 2))} a month.` });
+  }
+
+  // 5. Avoidable fees and penalties.
+  const fees = recent.filter(e => FEE_WORDS.test(e.note || ''));
+  const feeTotal = fees.reduce((s, e) => s + e.amount, 0);
+  if (fees.length) tips.push({
+    id: 'fees', icon: '🚫', kind: 'Avoidable', save: Math.round(feeTotal / 3), q: (fees[0].note || '').split(' · ')[0],
+    title: `Fees and penalties · ${fmtR(round2(feeTotal))} in 3 months`,
+    text: `${fees.length} ${fees.length === 1 ? 'charge' : 'charges'} like late fees or convenience fees. Turn on autopay for card bills and pay by UPI to avoid them.` });
+
+  // 6. Unusual spikes: a recent one-off much bigger than what you normally pay in that category.
+  const spikes = [];
+  last30.filter(e => !e.recurringId && e.amount >= 1000).forEach(e => {
+    const past = entries.filter(x => x.type === 'expense' && x.category === e.category && x.id !== e.id && x.date < e.date && x.date >= daysAgo(120));
+    if (past.length < 5) return;
+    const typical = median(past.map(x => x.amount));
+    if (typical > 0 && e.amount >= typical * 4) spikes.push({ e, typical });
+  });
+  spikes.sort((a, b) => b.e.amount / b.typical - a.e.amount / a.typical).slice(0, 1).forEach(({ e, typical }) => tips.push({
+    id: 'spike:' + e.id, icon: '⚡', kind: 'Unusual', keep: true, q: e.note ? e.note.split(' · ')[0] : e.category,
+    title: `${esc(e.note ? e.note.split(' · ')[0] : e.category)} · ${fmtR(e.amount)}`,
+    text: `About ${Math.round(e.amount / typical)}× your typical <b>${esc(e.category)}</b> spend of ${fmtR(Math.round(typical))}. If it was an impulse buy, check if you can still return it.` }));
+
+  // 7. Weekend splurges (last 8 weeks, "want" spending only).
+  const wk = entries.filter(e => e.type === 'expense' && e.date >= daysAgo(55) && e.date <= now && kindOf(e.category) === 'want' && !e.recurringId);
+  let wkend = 0, wkday = 0;
+  wk.forEach(e => { const d = new Date(e.date + 'T00:00').getDay(); if (d === 0 || d === 6) wkend += e.amount; else wkday += e.amount; });
+  const endPerDay = wkend / 16, dayPerDay = wkday / 40;
+  if (wkend >= 3000 && endPerDay >= dayPerDay * 2) tips.push({
+    id: 'weekend', icon: '🎉', kind: 'Pattern', save: Math.round(endPerDay * 2),
+    title: `Weekends cost ${(endPerDay / Math.max(dayPerDay, 1)).toFixed(1)}× more than weekdays`,
+    text: `You spend about ${fmtR(Math.round(endPerDay))} a day on weekends on wants. One no-spend weekend a month saves about ${fmtR(Math.round(endPerDay * 2))}.` });
+
+  // 8. The biggest "want" category: trim it by 20%.
+  const wantByCat = {};
+  recent.filter(e => kindOf(e.category) === 'want' && !e.recurringId).forEach(e => { wantByCat[e.category] = (wantByCat[e.category] || 0) + e.amount / 3; });
+  const topWant = Object.entries(wantByCat).sort((a, b) => b[1] - a[1])[0];
+  if (topWant && topWant[1] >= 1500) tips.push({
+    id: 'want:' + topWant[0], icon: '✂️', kind: 'Trim', save: Math.round(topWant[1] * 0.2), q: topWant[0],
+    title: `${esc(topWant[0])} is your biggest "want" · ${fmtR(Math.round(topWant[1]))}/month`,
+    text: `Cutting it by 20% saves ${fmtR(Math.round(topWant[1] * 0.2))} a month, ${fmtR(Math.round(topWant[1] * 0.2 * 12))} a year. Try a monthly limit for it in Settings → Categories.` });
+
+  // 9. Money left over last month that hasn't been moved to savings.
+  const lm = new Date(); lm.setMonth(lm.getMonth() - 1, 1);
+  const lk = monthKey(lm.getFullYear(), lm.getMonth());
+  const lItems = entries.filter(e => e.date.startsWith(lk));
+  const sum = t => lItems.filter(e => e.type === t).reduce((s, e) => s + e.amount, 0);
+  const left = Math.round(sum('income') - sum('expense') - sum('saving'));
+  if (sum('income') > 0 && left >= 2000) {
+    const goal = settings.goals.find(g => goalSaved(g) < g.target);
+    tips.push({ id: 'leftover:' + lk, icon: '🐷', kind: 'Grow', keep: true,
+      title: `${fmtR(left)} left over from ${lm.toLocaleDateString('en-IN', { month: 'long' })}`,
+      text: goal ? `Move it to your <b>${esc(goal.name)}</b> goal before it gets spent. Add a Saving entry to record it.`
+        : `Move it to an FD, RD or SIP before it gets spent, and add a Saving entry to record it.` });
+  }
+
+  const hidden = settings.hiddenTips || {};
+  const rank = t => t.id.startsWith('dup:') ? 2e9 : t.id.startsWith('sub:') ? 1.5e9 + t.save : t.save ? 1e9 + t.save : t.keep ? 1 : 0;
+  return tips.filter(t => !hidden[t.id] || (hidden[t.id] !== 'forever' && hidden[t.id] < now))
+    .sort((a, b) => rank(b) - rank(a));
+}
+
+function renderCoach() {
+  const box = $('coach');
+  const show = !isYear() && isCurrentMonth();
+  const tips = show ? coachTips() : [];
+  box.hidden = !tips.length;
+  if (!tips.length) { box.innerHTML = ''; return; }
+  const monthly = tips.reduce((s, t) => s + (t.save || 0), 0);
+  const refunds = tips.reduce((s, t) => s + (t.oneOff || 0), 0);
+  box.innerHTML = `<h2>Save more</h2>
+    ${monthly ? `<div class="coach-head"><div><div class="k">You could save about</div><div class="v">${fmtR(monthly)}<small>/month</small></div></div>
+      <div class="coach-year">${fmtR(monthly * 12)}<small>a year</small></div></div>` : ''}
+    ${refunds ? `<p class="hint small" style="margin:0 0 8px">Plus ${fmtR(refunds)} in possible double charges to check.</p>` : ''}
+    <ul class="tips">${tips.map((t, i) => `${i === 5 ? `</ul><details class="more-tips"><summary>Show ${tips.length - 5} more ${tips.length - 5 === 1 ? 'tip' : 'tips'}</summary><ul class="tips">` : ''}<li class="tip">
+      <span class="tip-ic">${t.icon}</span>
+      <div class="tip-body"><div class="tip-kind">${t.kind}${t.save ? ` · save ${fmtR(t.save)}/mo` : ''}</div>
+        <div class="tip-title">${t.title}</div><div class="tip-text">${t.text}</div>
+        <div class="tip-actions">${t.q ? `<button type="button" data-tipq="${esc(t.q)}">See entries</button>` : ''}
+          <button type="button" data-tiphide="${esc(t.id)}" data-keep="${t.keep ? 1 : ''}">${t.keep ? "It's fine" : 'Hide for a month'}</button></div>
+      </div></li>`).join('')}</ul>${tips.length > 5 ? '</details>' : ''}`;
+}
+$('coach').addEventListener('click', e => {
+  const q = e.target.closest('[data-tipq]');
+  if (q) { catFilter = ''; $('search').value = q.dataset.tipq; setTab('activity'); render(); return; }
+  const h = e.target.closest('[data-tiphide]');
+  if (!h) return;
+  const id = h.dataset.tiphide;
+  settings.hiddenTips = { ...(settings.hiddenTips || {}), [id]: h.dataset.keep ? 'forever' : daysAgo(-30) };
+  saveSettings(); render();
+  toast('Tip hidden', 'Undo', () => { delete settings.hiddenTips[id]; saveSettings(); render(); });
+});
 
 // ---------- yearly expenses (sinking funds) ----------
 const MONTHS = [...Array(12)].map((_, i) => new Date(2000, i, 1).toLocaleDateString('en-IN', { month: 'long' }));

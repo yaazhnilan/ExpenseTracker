@@ -36,6 +36,13 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - **Savings goals** with target, optional deadline and starting balance; shows progress and how much to save per month. One-tap emergency-fund target = 6 × your average monthly spending
 
 - **Safe to spend per day**: what's left of your budget (or of 80% of income) divided by the days left in the month
+- **Save more** (Home, current month): looks at your last 3 months and suggests ways to save, with an estimate per month and per year:
+  - subscriptions and memberships you pay every month (Netflix, gym, …), so you can cancel what you don't use
+  - possible double charges (same amount, same shop, same day)
+  - food delivery, lots of small impulse buys, late fees and other avoidable charges
+  - unusually large one-off purchases, weekend splurges, and your biggest "want" category
+  - money left over last month that hasn't been moved to savings yet
+  Tap **See entries** to open the matching transactions, or hide a tip you don't need
 - **Insights**: categories above your 3-month usual, spending pace for the month, total of repeating expenses, biggest one-off expense, and over-budget alerts
 
 - **Transfers** (credit card bill, between your accounts, cash withdrawal) are recorded but never counted as spending or income, so card purchases aren't counted twice. The app nudges you if an expense looks like a card bill

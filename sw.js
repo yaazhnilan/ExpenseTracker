@@ -1,4 +1,4 @@
-const CACHE = 'expenses-v16';
+const CACHE = 'expenses-v17';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'sms.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
