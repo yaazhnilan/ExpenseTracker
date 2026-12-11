@@ -3,49 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#1f2937">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Expenses">
   <title>Expense Tracker</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-tab="home">
-  <header class="top">
-    <button id="periodBtn" class="period" aria-label="Switch between month and year view">Month</button>
-    <div class="toprow">
-      <button id="prevMonth" class="nav" aria-label="Previous month">‹</button>
-      <div class="month">
-        <div id="monthLabel"></div>
+  <header class="top" id="top">
+    <div class="top-bar">
+      <span id="monthLabel" class="top-month"></span>
+      <button id="periodBtn" class="pill" aria-label="Switch between month and year view">Month</button>
+      <span class="spacer"></span>
+      <button id="prevMonth" class="nav" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button id="nextMonth" class="nav" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button type="button" class="nav" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+    <div class="hero">
+      <svg id="ring" class="ring" viewBox="0 0 92 92" role="img" aria-label="Budget used" hidden><circle cx="46" cy="46" r="36" class="ring-bg"/><circle cx="46" cy="46" r="36" class="ring-fg" id="ringFg" transform="rotate(-90 46 46)"/><text x="46" y="51" text-anchor="middle" id="ringText"></text></svg>
+      <div class="hero-text">
+        <div id="heroLabel" class="hero-label"></div>
         <div id="monthTotal" class="total"></div>
         <div id="monthSub" class="sub"></div>
       </div>
-      <button id="nextMonth" class="nav" aria-label="Next month">›</button>
     </div>
-    <div id="budgetBox" class="budget" hidden>
-      <div class="budget-bar"><span id="budgetFill"></span></div>
-      <div id="budgetText" class="budget-text"></div>
-    </div>
-    <div id="safeLine" class="safe-line" hidden></div>
+    <div id="heroTiles" class="hero-tiles"></div>
   </header>
+  <div id="miniBar" class="minibar" aria-hidden="true"><span id="miniText"></span></div>
 
   <main>
     <div class="view" data-view="home">
       <div id="backupNag" class="nag" hidden>
-        <span id="backupNagText"></span>
-        <button id="nagBackupBtn" type="button" class="primary">Back up now</button>
+        <span class="dot"></span><span id="backupNagText"></span>
+        <button id="nagBackupBtn" type="button" class="linkbtn">Back up</button>
+        <button id="nagClose" type="button" class="iconbtn" aria-label="Remind me later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <section id="drafts" class="card drafts" hidden></section>
+      <div id="quickHome" class="quick-home" hidden></div>
+      <section id="weekCard" class="card" hidden></section>
+      <section id="whereCard" class="card" hidden></section>
       <section id="recent" class="card" hidden></section>
       <section id="coach" class="card coach" hidden></section>
-      <section id="summary" class="card"></section>
       <p id="homeEmpty" class="empty" hidden>Nothing here yet. Tap + to add your first entry.</p>
     </div>
 
     <div class="view" data-view="activity">
-      <input id="search" class="search" type="search" placeholder="Search all months: note, category, amount…">
+      <div class="page-head"><h1 class="page-title">Activity</h1><div class="pnav"><button type="button" class="pn" data-shift="-1" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="pn-label"></span><button type="button" class="pn" data-shift="1" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div>
+      <p id="actSummary" class="page-sub"></p>
+      <input id="search" class="search" type="search" placeholder="Search notes, categories, amounts">
       <div id="typeChips" class="typechips" role="group" aria-label="Show">
         <button type="button" data-tf="" aria-pressed="true">All</button>
         <button type="button" data-tf="expense" aria-pressed="false">Expenses</button>
@@ -58,8 +69,17 @@
       <p id="empty" class="empty" hidden>No expenses this month. Tap + to add one.</p>
     </div>
 
+    <div class="view" data-view="insights">
+      <div class="page-head"><h1 class="page-title">Insights</h1><div class="pnav"><button type="button" class="pn" data-shift="-1" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="pn-label"></span><button type="button" class="pn" data-shift="1" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div>
+      <div class="seg period-seg" id="periodSeg" role="group" aria-label="Period">
+        <button type="button" data-period="month">Month</button>
+        <button type="button" data-period="year">Year</button>
+      </div>
+      <div id="summary"></div>
+    </div>
+
     <div class="view" data-view="plan">
-      <h1 class="page-title">Plan</h1>
+      <div class="page-head"><h1 class="page-title">Plan</h1><button type="button" class="nav nav-plain" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
       <section id="networth" class="card"></section>
       <section id="goals" class="card"></section>
       <section id="tax" class="card" hidden></section>
@@ -86,7 +106,7 @@
         <div class="group-label">Security &amp; look</div>
         <div class="group">
           <button type="button" class="srow" data-sub="pin"><span class="em">🔒</span><span class="st"><b>PIN lock</b><small id="sv-pin"></small></span><span class="ch">›</span></button>
-          <button type="button" class="srow" data-sub="theme"><span class="em">🌓</span><span class="st"><b>Theme</b><small id="sv-theme"></small></span><span class="ch">›</span></button>
+          <button type="button" class="srow" data-sub="theme"><span class="em">🎨</span><span class="st"><b>Appearance</b><small id="sv-theme"></small></span><span class="ch">›</span></button>
         </div>
         <p id="sv-storage" class="hint small" style="padding:10px 6px"></p>
       </div>
@@ -201,8 +221,15 @@
       </section>
 
       <section class="subpage" data-page="theme" hidden>
-        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Theme</h1></div>
+        <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Appearance</h1></div>
+        <div class="preview-card" aria-hidden="true"><small>Preview</small><b>₹10,163 left</b><div class="pbar"><span></span></div></div>
         <div class="card">
+          <h3>Main colour</h3>
+          <div class="swatches" id="accentPicker" role="group" aria-label="Main colour"></div>
+          
+        </div>
+        <div class="card">
+          <h3>Theme</h3>
           <div class="seg" id="themeSeg">
             <button type="button" data-theme="auto">Auto</button>
             <button type="button" data-theme="light">Light</button>
@@ -210,17 +237,20 @@
           </div>
           <p class="hint small">Auto follows your phone's light or dark setting.</p>
         </div>
+        <div class="card">
+          <label class="check"><input id="paiseOn" type="checkbox"> Always show paise (₹120.00)</label>
+          <p class="hint small">When off, paise only show when an amount has them.</p>
+        </div>
       </section>
     </div>
   </main>
 
-  <button id="addBtn" class="fab" aria-label="Add entry">+</button>
-
   <nav class="tabbar" id="tabbar">
-    <button type="button" data-tab="home" aria-current="page"><i>🏠</i>Home</button>
-    <button type="button" data-tab="activity"><i>📋</i>Activity</button>
-    <button type="button" data-tab="plan"><i>🎯</i>Plan</button>
-    <button type="button" data-tab="settings"><i>⚙️</i>Settings</button>
+    <button type="button" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+    <button type="button" data-tab="activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Activity</button>
+    <button type="button" id="addBtn" class="tab-add" aria-label="Add entry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" data-tab="insights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15v2M11 11v6M15 7v10M19 12v5"/></svg>Insights</button>
+    <button type="button" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Plan</button>
   </nav>
 
   <dialog id="dialog">
@@ -233,30 +263,33 @@
       </div></div>
       <div class="sheet-body">
       <div id="smsSource" class="sms-src" hidden></div>
-      <button type="button" id="pasteSms" class="secondary paste-sms">📋 Paste from bank SMS</button>
+      <div class="amount-box">
+        <label for="amount">Amount</label>
+        <div class="amount-line"><span class="rs">₹</span><input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="0"></div>
+        <button type="button" id="pasteSms" class="paste-sms">Paste from bank SMS</button>
+      </div>
       <div id="quickBox" hidden>
-        <label>Quick add</label>
+        <div class="flabel-sm">Quick add</div>
         <div id="quickPicker" class="chips quick"></div>
       </div>
-      <label>Amount (₹)
-        <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required>
-      </label>
-      <label>Category</label>
-      <div id="catPicker" class="chips"></div>
-      <label>Paid with</label>
-      <div id="methodPicker" class="chips"></div>
-      <label>Date
-        <input id="date" type="date" required>
-      </label>
-      <label>Note
-        <input id="note" type="text" maxlength="100" placeholder="Optional">
-      </label>
-      <label>Receipt</label>
+      <div class="flabel-sm">Category</div>
+      <div id="catPicker" class="catgrid"></div>
+      <div class="flabel-sm">Paid with</div>
+      <div id="methodPicker" class="seg"></div>
+      <div class="flabel-sm">Date</div>
+      <div class="chips date-row" id="dateChips">
+        <button type="button" class="chip" data-day="0">Today</button>
+        <button type="button" class="chip" data-day="1">Yesterday</button>
+        <label class="chip date-pick"><span id="datePickText">Pick a date</span><input id="date" type="date" required aria-label="Date"></label>
+      </div>
+      <div class="note-row">
+        <input id="note" type="text" maxlength="100" placeholder="Add a note" aria-label="Note">
+        <label class="iconbtn-lg" id="receiptPick" aria-label="Add receipt photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><input id="receiptFile" type="file" accept="image/*" capture="environment" hidden></label>
+      </div>
       <div class="receipt">
         <img id="receiptThumb" alt="Receipt photo" hidden>
         <div class="row">
-          <label class="secondary filebtn" id="receiptPick">📷 Add photo<input id="receiptFile" type="file" accept="image/*" capture="environment" hidden></label>
-          <button type="button" id="receiptView" class="secondary" hidden>View</button>
+          <button type="button" id="receiptView" class="secondary" hidden>View receipt</button>
           <button type="button" id="receiptRemove" class="danger" hidden>Remove</button>
         </div>
       </div>
@@ -272,7 +305,7 @@
       </div>
         <div class="sheet-extra"><button type="button" id="deleteBtn" class="danger" hidden>Delete</button><button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button></div>
       </div>
-      <div class="sheet-foot"><button type="button" id="cancelBtn" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
+      <div class="sheet-foot"><button type="submit" id="saveBtn" class="primary">Save</button></div>
     </form>
   </dialog>
 
