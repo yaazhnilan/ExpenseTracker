@@ -622,6 +622,7 @@ $('summary').addEventListener('click', e => {
   if (catFilter) setTab('activity');
 });
 $('clearFilter').addEventListener('click', () => { catFilter = ''; render(); });
+document.addEventListener('click', e => { const g = e.target.closest('[data-go-sub]'); if (g) { setTab('settings'); openSubpage(g.dataset.goSub); } });
 
 function renderList(monthItems) {
   const q = $('search').value.trim().toLowerCase();
@@ -657,6 +658,11 @@ function renderList(monthItems) {
     li.innerHTML = itemHTML(e);
     list.appendChild(li);
   });
+  const up = !q && !catFilter && !isYear() && isCurrentMonth() ? upcomingThisMonth().filter(u => !typeFilter || u.r.type === typeFilter) : [];
+  $('upcoming').hidden = !up.length;
+  $('upcoming').innerHTML = up.length ? `<div class="goals-head"><h3>Coming up this month</h3><button type="button" data-go-sub="recurring">Manage</button></div>
+    <p class="card-sub">Added automatically on these dates</p>${up.map(u => `<div class="up-row">${tile(u.r.category, u.r.type)}<span class="info"><span class="cat">${esc(u.r.note || u.r.category)}</span>
+    <span class="meta">${esc(dayLabel(u.date))} · ${FREQ_LABEL[u.r.freq || 'monthly']}</span></span><span class="amt">${u.r.type === 'income' ? '+' : u.r.type === 'saving' ? '→ ' : ''}${fmt(u.r.amount)}</span></div>`).join('')}` : '';
   const empty = $('empty');
   empty.hidden = items.length > 0;
   const tname = { expense: 'expenses', income: 'income', saving: 'savings', transfer: 'transfers' }[typeFilter];
@@ -668,7 +674,7 @@ function itemHTML(e, withDay) {
   // What you bought comes first; the category moves to the small line underneath.
   const title = e.note || e.category;
   const meta = [e.note ? e.category : '', withDay ? dayLabel(e.date) : '', e.method, inc && !e.note ? 'Income' : '', sav && !e.note ? 'Savings' : '',
-    tr ? 'not counted' : '', e.hasReceipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
+    tr ? 'not counted' : '', FREQ_LABEL[(ruleOf(e) || {}).freq || (ruleOf(e) ? 'monthly' : '')] || '', e.hasReceipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
   return `<button class="item" data-id="${e.id}">
       ${tile(e.category, e.type)}
       <span class="info"><span class="cat">${esc(title)}</span>
@@ -805,10 +811,44 @@ function setRepeat(freq) {
   repeatFreq = freq;
   [...$('repeatSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.freq === freq));
   const date = $('date').value || today();
-  $('repeatHint').textContent = !freq ? ''
-    : freq === 'daily' ? 'Added automatically every day from this date.'
+  const editingRule = editingId && ruleOf(entries.find(x => x.id === editingId));
+  $('repeatHint').textContent = !freq ? (editingRule ? 'Stops repeating. Entries already added are kept.' : '')
+    : (freq === 'daily' ? 'Added automatically every day from this date.'
     : freq === 'weekly' ? `Added automatically every ${WEEKDAY(date)}.`
-    : `Added automatically on day ${Number(date.slice(8, 10))} of every month (or the last day in shorter months).`;
+    : `Added automatically on day ${Number(date.slice(8, 10))} of every month (or the last day in shorter months).`)
+    + (editingRule ? ' Changes apply to future entries.' : '');
+}
+const ruleOf = e => e && e.recurringId ? settings.recurring.find(r => r.id === e.recurringId) : null;
+const FREQ_LABEL = { daily: 'Repeats daily', weekly: 'Repeats weekly', monthly: 'Repeats monthly' };
+function makeRule(data, freq, fromDate) {
+  const rule = { id: newId(), type: data.type, amount: data.amount, category: data.category, method: data.method, note: data.note,
+    freq, day: Number(data.date.slice(8, 10)) };
+  if (freq === 'monthly') rule.lastMonth = fromDate.slice(0, 7); else rule.lastDate = fromDate;
+  return rule;
+}
+// Next date each repeat will add an entry, for the rest of this month.
+function upcomingThisMonth() {
+  const now = new Date(), end = isoOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)), t = today();
+  const out = [];
+  settings.recurring.forEach(r => {
+    let next;
+    if ((r.freq || 'monthly') === 'monthly') {
+      const [y, m] = r.lastMonth.split('-').map(Number);
+      const nd = new Date(y, m, 1); // month after the last one added
+      next = `${monthKey(nd.getFullYear(), nd.getMonth())}-${pad(Math.min(r.day, daysIn(nd.getFullYear(), nd.getMonth())))}`;
+    } else {
+      // every remaining week (or up to 3 days for daily repeats) this month
+      const [y, m, d] = r.lastDate.split('-').map(Number), step = r.freq === 'daily' ? 1 : 7;
+      for (let k = 1, shown = 0; shown < (step === 1 ? 3 : 5); k++) {
+        const nx = isoOf(new Date(y, m - 1, d + k * step));
+        if (nx > end) break;
+        if (nx > t) { out.push({ r, date: nx }); shown++; }
+      }
+      return;
+    }
+    if (next > t && next <= end) out.push({ r, date: next });
+  });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 $('repeatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRepeat(b.dataset.freq); });
 $('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); });
@@ -836,12 +876,13 @@ function openForm(entry, asCopy) {
     : { type: 'expense', category: settings.categories[0]?.name || 'Other', method: localStorage.getItem(LAST_METHOD_KEY) || '' };
   $('deleteBtn').hidden = !editingId;
   $('dupBtn').hidden = !editingId;
-  $('repeatRow').hidden = !!editingId;
+  $('repeatRow').hidden = false;
   pendingReceipt = null;
   showReceipt(null);
   if (editingId && entry.hasReceipt) DB.getReceipt(editingId).then(b => { if (b && editingId === entry.id) showReceipt(b); }).catch(() => {});
   renderQuick();
-  setRepeat('');
+  const rule = editingId ? ruleOf(entry) : null;
+  setRepeat(rule ? (rule.freq || 'monthly') : '');
   renderFormPickers();
   $('dialog').showModal();
   if (!editingId) setTimeout(() => $('amount').focus(), 50);
@@ -866,8 +907,31 @@ $('form').addEventListener('submit', e => {
   const wasEditing = !!editingId;
   const data = { type: form.type, amount, category: form.category, method: form.method, date: $('date').value, note: $('note').value.trim() };
   let savedId = editingId;
-  if (wasEditing) Object.assign(entries.find(x => x.id === editingId), data);
-  else {
+  if (wasEditing) {
+    const entry = entries.find(x => x.id === editingId);
+    const oldRule = ruleOf(entry);
+    Object.assign(entry, data);
+    if (oldRule && repeatFreq === (oldRule.freq || 'monthly')) {
+      // same schedule: future entries use the new amount, category, note
+      Object.assign(oldRule, { type: data.type, amount: data.amount, category: data.category, method: data.method, note: data.note });
+      saveSettings();
+    } else if (oldRule || repeatFreq) {
+      let from = data.date;
+      if (oldRule) {
+        // continue after the latest entry the old repeat made, so nothing is added twice
+        entries.forEach(x => { if (x.recurringId === oldRule.id && x.date > from) from = x.date; });
+        settings.recurring = settings.recurring.filter(r => r.id !== oldRule.id);
+      }
+      if (repeatFreq) {
+        const rule = makeRule(data, repeatFreq, from);
+        settings.recurring = [...settings.recurring, rule];
+        entry.recurringId = rule.id;
+        const n = applyRecurring();
+        if (n) setTimeout(() => toast(`Also added ${n} past ${n === 1 ? 'entry' : 'entries'} for this repeat`), 1200);
+      } else delete entry.recurringId;
+      saveSettings();
+    }
+  } else {
     const entry = { id: newId(), created: Date.now(), ...data };
     savedId = entry.id;
     if (repeatFreq) {

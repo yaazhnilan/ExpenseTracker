@@ -650,3 +650,17 @@ body[data-tab="settings"] .fab { display: none; }
 .chips.quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .chips.quick .chip { flex: none; }
 .date-row .chip { display: inline-flex; align-items: center; margin: 0; font-size: 14px; color: var(--text); padding: 8px 14px; }
+/* v19: leftovers from the old teal theme, upcoming repeats */
+.kind.need, .catlist .kind.need { border-color: var(--cat0); } .kind.want, .catlist .kind.want { border-color: var(--cat1); }
+.tabbar { background: var(--card); border-top-color: var(--line); }
+.tabbar button { color: var(--muted); }
+.tabbar button[aria-current] { color: var(--brand); background: none; }
+.upcoming { margin-top: 12px; }
+.up-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.up-row .icon { width: 36px; height: 36px; border-radius: 10px; opacity: .8; }
+.up-row .icon svg { width: 18px; height: 18px; }
+.up-row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.up-row .cat { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-row .meta { font-size: 13px; color: var(--muted); }
+.up-row .amt { font-weight: 700; color: var(--muted); }
+@media print { #upcoming { display: none !important; } }
