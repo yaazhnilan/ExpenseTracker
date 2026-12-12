@@ -199,6 +199,12 @@ const monthKey = (y, m) => `${y}-${pad(m + 1)}`;
 let viewYear = new Date().getFullYear();
 let viewMonth = new Date().getMonth();
 const isCurrentMonth = () => viewYear === new Date().getFullYear() && viewMonth === new Date().getMonth();
+// Income can count for a different month than the day it arrived (salary paid on the 30th is for next month).
+const nextMonthOf = iso => { const [y, m] = iso.split('-').map(Number); const d = new Date(y, m, 1); return monthKey(d.getFullYear(), d.getMonth()); };
+const monthOf = e => (e.type === 'income' && e.forMonth) || e.date.slice(0, 7);
+const inKey = (e, key) => monthOf(e).startsWith(key);
+const isMonthEnd = iso => { const [y, m, d] = iso.split('-').map(Number); return d > daysIn(y, m - 1) - 5; };
+const autoNextMonth = (type, category, date) => type === 'income' && /salary|wage|payroll|stipend|pension/i.test(category || '') && isMonthEnd(date);
 
 // ---------- recurring ----------
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
@@ -208,8 +214,10 @@ function applyRecurring() {
   let added = 0;
   const todayIso = today();
   const make = (rule, date) => {
-    entries.push({ id: newId(), created: Date.now() + added, type: rule.type, amount: rule.amount, category: rule.category,
-      method: rule.method, note: rule.note, date, recurringId: rule.id });
+    const e = { id: newId(), created: Date.now() + added, type: rule.type, amount: rule.amount, category: rule.category,
+      method: rule.method, note: rule.note, date, recurringId: rule.id };
+    if (rule.type === 'income' && (rule.forNext ?? autoNextMonth(rule.type, rule.category, date))) e.forMonth = nextMonthOf(date);
+    entries.push(e);
     added++;
   };
   settings.recurring.forEach(rule => {
@@ -250,7 +258,7 @@ const isYear = () => period === 'year';
 const periodKey = () => isYear() ? String(viewYear) : monthKey(viewYear, viewMonth);
 function render() {
   const key = periodKey();
-  const monthItems = entries.filter(e => e.date.startsWith(key));
+  const monthItems = entries.filter(e => inKey(e, key));
   const expenses = monthItems.filter(e => e.type === 'expense');
   const incomes = monthItems.filter(e => e.type === 'income');
   const spent = round2(expenses.reduce((s, e) => s + e.amount, 0));
@@ -269,6 +277,7 @@ function render() {
   $('actSummary').textContent = `${fmt(spent)} spent · ${monthItems.length} ${monthItems.length === 1 ? 'entry' : 'entries'}`;
 
   renderBankPrompt();
+  renderSalaryPrompt();
   renderQuickHome();
   renderWeek();
   renderWhere(expenses, spent);
@@ -407,6 +416,20 @@ $('bankRow').addEventListener('click', () => openBank(false));
 $('bankPromptBtn').addEventListener('click', () => openBank(false));
 $('bankPromptX').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); render(); toast('You can add it any time in Settings → Bank balance'); });
 document.querySelector('.hero-text').addEventListener('click', () => { if (settings.bank) openBank(false); });
+const monthEndSalaries = () => entries.filter(e => e.type === 'income' && e.forMonth === undefined && autoNextMonth('income', e.category, e.date));
+function renderSalaryPrompt() {
+  const list = settings.salaryAsked ? [] : monthEndSalaries();
+  $('salaryPrompt').hidden = !list.length;
+  if (list.length) $('salaryPromptText').textContent = `Count ${list.length === 1 ? 'the salary' : `${list.length} salaries`} received in the last days of a month as next month's income?`;
+}
+$('salaryPromptBtn').addEventListener('click', () => {
+  const list = monthEndSalaries();
+  list.forEach(e => { e.forMonth = nextMonthOf(e.date); });
+  settings.recurring.forEach(r => { if (r.type === 'income' && r.forNext === undefined && autoNextMonth('income', r.category, `${r.lastMonth || r.lastDate.slice(0, 7)}-${pad(r.day || 28)}`)) r.forNext = true; });
+  settings.salaryAsked = true; saveEntries(); saveSettings(); render();
+  toast(`${list.length} ${list.length === 1 ? 'salary' : 'salaries'} moved to the next month`, 'Undo', () => { list.forEach(e => { delete e.forMonth; }); saveEntries(); render(); });
+});
+$('salaryPromptX').addEventListener('click', () => { settings.salaryAsked = true; saveSettings(); render(); toast('Kept as is. You can change any income entry under "Counts for".'); });
 function renderBankPrompt() {
   $('bankPrompt').hidden = !!settings.bank || !!settings.bankAsked || !entries.length;
   const bal = bankBalance();
@@ -486,7 +509,7 @@ function prevPeriodKey() {
 }
 function periodTotals(key) {
   let spent = 0, earned = 0;
-  entries.forEach(e => { if (!e.date.startsWith(key)) return; if (e.type === 'expense') spent += e.amount; else if (e.type === 'income') earned += e.amount; });
+  entries.forEach(e => { if (!inKey(e, key)) return; if (e.type === 'expense') spent += e.amount; else if (e.type === 'income') earned += e.amount; });
   return { spent, earned };
 }
 function kpiTile(label, value, delta, goodWhenUp) {
@@ -759,7 +782,8 @@ function itemHTML(e, withDay) {
   const inc = e.type === 'income', sav = e.type === 'saving', tr = e.type === 'transfer';
   // What you bought comes first; the category moves to the small line underneath.
   const title = e.note || e.category;
-  const meta = [e.note ? e.category : '', withDay ? dayLabel(e.date) : '', e.method, inc && !e.note ? 'Income' : '', sav && !e.note ? 'Savings' : '',
+  const counts = inc && e.forMonth && e.forMonth !== e.date.slice(0, 7) ? 'for ' + new Date(e.forMonth + '-01T00:00').toLocaleDateString('en-IN', { month: 'long' }) : '';
+  const meta = [e.note ? e.category : '', withDay ? dayLabel(e.date) : '', counts, e.method, inc && !e.note ? 'Income' : '', sav && !e.note ? 'Savings' : '',
     tr ? 'not counted' : '', FREQ_LABEL[(ruleOf(e) || {}).freq || (ruleOf(e) ? 'monthly' : '')] || '', e.hasReceipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
   return `<button class="item" data-id="${e.id}">
       ${tile(e.category, e.type)}
@@ -824,7 +848,22 @@ function renderFormPickers() {
   $('saveBtn').textContent = editingId ? 'Save changes' : `Save ${form.type === 'saving' ? 'savings' : form.type}`;
   renderDateChips();
   sizeAmount($('amount'));
+  renderForMonth();
 }
+// "Counts for" only shows for income; null means "decide from the date and category".
+const forNextNow = () => form.forNext ?? autoNextMonth(form.type, form.category, $('date').value || today());
+function renderForMonth() {
+  const show = form.type === 'income';
+  $('forMonthRow').hidden = !show;
+  if (!show) return;
+  const d = $('date').value || today();
+  const name = key => new Date(key + '-01T00:00').toLocaleDateString('en-IN', { month: 'long' });
+  const [th, nx] = $('forMonthSeg').children;
+  th.textContent = name(d.slice(0, 7)); nx.textContent = name(nextMonthOf(d));
+  const next = forNextNow();
+  th.setAttribute('aria-pressed', !next); nx.setAttribute('aria-pressed', next);
+}
+$('forMonthSeg').addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (b) { form.forNext = b.dataset.fm === 'next'; renderForMonth(); } });
 function renderDateChips() {
   const v = $('date').value;
   const yest = isoOf(new Date(Date.now() - 86400000));
@@ -910,6 +949,7 @@ const FREQ_LABEL = { daily: 'Repeats daily', weekly: 'Repeats weekly', monthly: 
 function makeRule(data, freq, fromDate) {
   const rule = { id: newId(), type: data.type, amount: data.amount, category: data.category, method: data.method, note: data.note,
     freq, day: Number(data.date.slice(8, 10)) };
+  if (data.type === 'income') rule.forNext = !!data.forMonth;
   if (freq === 'monthly') rule.lastMonth = fromDate.slice(0, 7); else rule.lastDate = fromDate;
   return rule;
 }
@@ -939,7 +979,7 @@ function upcomingThisMonth() {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 $('repeatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRepeat(b.dataset.freq); });
-$('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); });
+$('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); renderForMonth(); });
 function describeRule(r) {
   const f = r.freq || 'monthly';
   if (f === 'daily') return 'every day';
@@ -960,8 +1000,8 @@ function openForm(entry, asCopy) {
     : (inView || asCopy ? today() : (isYear() ? `${viewYear}-01-01` : `${monthKey(viewYear, viewMonth)}-01`));
   $('note').value = entry ? entry.note : '';
   form = entry
-    ? { type: entry.type, category: entry.category, method: entry.method || '' }
-    : { type: 'expense', category: settings.categories[0]?.name || 'Other', method: localStorage.getItem(LAST_METHOD_KEY) || '' };
+    ? { type: entry.type, category: entry.category, method: entry.method || '', forNext: asCopy ? null : (entry.type === 'income' ? !!entry.forMonth : null) }
+    : { type: 'expense', category: settings.categories[0]?.name || 'Other', method: localStorage.getItem(LAST_METHOD_KEY) || '', forNext: null };
   $('deleteBtn').hidden = !editingId;
   $('dupBtn').hidden = !editingId;
   $('repeatRow').hidden = false;
@@ -994,6 +1034,8 @@ $('form').addEventListener('submit', e => {
   if (!(amount > 0)) return;
   const wasEditing = !!editingId;
   const data = { type: form.type, amount, category: form.category, method: form.method, date: $('date').value, note: $('note').value.trim() };
+  const countsNext = form.type === 'income' && forNextNow();
+  data.forMonth = countsNext ? nextMonthOf(data.date) : undefined;
   let savedId = editingId;
   if (wasEditing) {
     const entry = entries.find(x => x.id === editingId);
@@ -1024,6 +1066,8 @@ $('form').addEventListener('submit', e => {
     savedId = entry.id;
     if (repeatFreq) {
       const rule = { id: newId(), ...data, freq: repeatFreq, day: Number(data.date.slice(8, 10)) };
+      if (data.type === 'income') rule.forNext = !!data.forMonth;
+      delete rule.forMonth;
       if (repeatFreq === 'monthly') rule.lastMonth = data.date.slice(0, 7); else rule.lastDate = data.date;
       delete rule.date;
       settings.recurring = [...settings.recurring, rule];
@@ -1043,8 +1087,9 @@ $('form').addEventListener('submit', e => {
   pendingReceipt = null;
   if (smsCtx && !wasEditing) finishSms(data);
   saveEntries();
-  const [y, m] = data.date.split('-').map(Number);
+  const [y, m] = (data.forMonth || data.date).split('-').map(Number);
   viewYear = y; viewMonth = m - 1;
+  entries.forEach(x => { if (x.forMonth === undefined) delete x.forMonth; });
   $('dialog').close();
   render();
   toast(wasEditing ? 'Saved' : ({ income: 'Income added', saving: 'Savings added', transfer: 'Transfer added (not counted as spending)' }[data.type] || 'Expense added'));
@@ -1710,7 +1755,7 @@ function moneyPlan(expenses, spent, { earned }) {
 
 function savingsRate(key) {
   let inc = 0, exp = 0;
-  entries.forEach(e => { if (!e.date.startsWith(key)) return; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; });
+  entries.forEach(e => { if (!inKey(e, key)) return; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; });
   return inc ? Math.round((inc - exp) / inc * 100) : null;
 }
 function savingsTrend() {
@@ -1930,7 +1975,7 @@ function coachTips() {
   // 9. Money left over last month that hasn't been moved to savings.
   const lm = new Date(); lm.setMonth(lm.getMonth() - 1, 1);
   const lk = monthKey(lm.getFullYear(), lm.getMonth());
-  const lItems = entries.filter(e => e.date.startsWith(lk));
+  const lItems = entries.filter(e => inKey(e, lk));
   const sum = t => lItems.filter(e => e.type === t).reduce((s, e) => s + e.amount, 0);
   const left = Math.round(sum('income') - sum('expense') - sum('saving'));
   if (sum('income') > 0 && left >= 2000) {
@@ -2083,7 +2128,7 @@ function avgMonthlyIncome() {
   for (let i = 0; i <= 3; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = monthKey(d.getFullYear(), d.getMonth());
-    const t = entries.filter(e => e.type === 'income' && e.date.startsWith(key)).reduce((s, e) => s + e.amount, 0);
+    const t = entries.filter(e => e.type === 'income' && inKey(e, key)).reduce((s, e) => s + e.amount, 0);
     if (t) totals.push(t);
   }
   return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;

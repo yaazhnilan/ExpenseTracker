@@ -50,6 +50,12 @@
         <button type="button" id="bankPromptBtn" class="primary">Add</button>
         <button type="button" id="bankPromptX" class="iconbtn" aria-label="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
+      <div id="salaryPrompt" class="card bank-prompt" hidden>
+        <span class="bp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/></svg></span>
+        <span class="bp-t"><b>Salary paid at month end?</b><small id="salaryPromptText"></small></span>
+        <button type="button" id="salaryPromptBtn" class="primary">Yes</button>
+        <button type="button" id="salaryPromptX" class="iconbtn" aria-label="No, keep as is"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <section id="drafts" class="card drafts" hidden></section>
       <div id="quickHome" class="quick-home" hidden></div>
       <section id="weekCard" class="card" hidden></section>
@@ -299,6 +305,11 @@
         <button type="button" class="chip" data-day="0">Today</button>
         <button type="button" class="chip" data-day="1">Yesterday</button>
         <label class="chip date-pick"><span id="datePickText">Pick a date</span><input id="date" type="date" required aria-label="Date"></label>
+      </div>
+      <div id="forMonthRow" hidden>
+        <div class="flabel-sm">Counts for</div>
+        <div class="seg" id="forMonthSeg"><button type="button" data-fm="this"></button><button type="button" data-fm="next"></button></div>
+        <p class="hint small" style="margin:6px 2px 0">A salary paid at the end of a month is usually for next month's spending.</p>
       </div>
       <div class="note-row">
         <input id="note" type="text" maxlength="100" placeholder="Add a note" aria-label="Note">
