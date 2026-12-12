@@ -44,6 +44,12 @@
         <button id="nagBackupBtn" type="button" class="linkbtn">Back up</button>
         <button id="nagClose" type="button" class="iconbtn" aria-label="Remind me later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
+      <div id="bankPrompt" class="card bank-prompt" hidden>
+        <span class="bp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M19 21V10M9 21V10M15 21V10M2 10l10-6 10 6z"/></svg></span>
+        <span class="bp-t"><b>Add your bank balance</b><small>The app keeps it in step with your bank as you add entries.</small></span>
+        <button type="button" id="bankPromptBtn" class="primary">Add</button>
+        <button type="button" id="bankPromptX" class="iconbtn" aria-label="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
       <section id="drafts" class="card drafts" hidden></section>
       <div id="quickHome" class="quick-home" hidden></div>
       <section id="weekCard" class="card" hidden></section>
@@ -94,6 +100,7 @@
         <h1 class="page-title">Settings</h1>
         <div class="group-label">Money</div>
         <div class="group">
+          <button type="button" class="srow" id="bankRow"><span class="em">🏦</span><span class="st"><b>Bank balance</b><small id="sv-bank"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="budget"><span class="em">💰</span><span class="st"><b>Monthly budget</b><small id="sv-budget"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="categories"><span class="em">🏷️</span><span class="st"><b>Categories</b><small id="sv-cats"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="tax"><span class="em">🧾</span><span class="st"><b>Tax saving (80C)</b><small id="sv-tax"></small></span><span class="ch">›</span></button>
@@ -371,6 +378,35 @@
     </form>
   </dialog>
 
+  <dialog id="bankDialog">
+    <form id="bankForm" method="dialog">
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="bankTitle">Bank balance</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
+      <p id="bankIntro" class="hint" style="margin-top:12px">Open your bank app and enter what's in your account right now. From then on the app adds your income and takes out what you spend, so this matches your bank.</p>
+      <div class="amount-box">
+        <label for="bankAmount">In your bank today</label>
+        <div class="amount-line"><span class="rs">₹</span><input id="bankAmount" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>
+      </div>
+      <div id="bankDiff" class="calc"></div>
+      <label>Card payments are made with</label>
+      <div class="seg" id="bankCardSeg">
+        <button type="button" data-card="credit">Credit card</button>
+        <button type="button" data-card="debit">Debit card</button>
+      </div>
+      <details class="bank-how"><summary>How it's worked out</summary>
+        <ul class="steps">
+          <li>Income received by UPI, card or bank goes in. Cash income doesn't.</li>
+          <li>UPI payments, savings and investments come out. Cash payments don't.</li>
+          <li>Credit card payments come out when you log the card bill as a Transfer. Debit card payments come out straight away.</li>
+          <li>Cash withdrawals (Transfer → Cash withdrawal) come out. Moving money between your own accounts doesn't change it.</li>
+        </ul>
+      </details>
+        <div class="sheet-extra"><button type="button" id="bankRemove" class="danger" hidden>Stop tracking</button><button type="button" id="bankSkip" class="secondary" hidden>Skip for now</button></div>
+      </div>
+      <div class="sheet-foot"><button type="submit" id="bankSave" class="primary">Save</button></div>
+    </form>
+  </dialog>
+
   <dialog id="recDialog">
     <form id="recForm" method="dialog">
       <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="recTitle">Repeating entry</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div>
@@ -472,12 +508,17 @@
   <div id="toast" class="toast" hidden><span id="toastMsg"></span><button id="toastAction" type="button" hidden></button></div>
 
   <div id="lock" class="lock" hidden>
-    <div class="lock-box">
-      <div class="lock-icon">🔒</div>
-      <div>Enter PIN</div>
-      <div id="pinDots" class="pin-dots"></div>
+    <div class="lock-top">
+      <div class="lock-logo" aria-hidden="true">₹</div>
+      <h1 id="lockGreet" class="lock-greet">Welcome back</h1>
+      <p id="lockSub" class="lock-sub">Enter your PIN</p>
+      <div id="pinDots" class="pin-dots" role="img" aria-label="PIN digits entered"></div>
+      <p id="lockMsg" class="lock-msg" aria-live="polite"></p>
+    </div>
+    <div class="lock-bottom">
       <div id="pinPad" class="pin-pad"></div>
-      <p class="hint small">Forgot your PIN? Clearing this site's data in your browser settings removes the PIN and all entries.</p>
+      <button type="button" id="forgotBtn" class="lock-link">Forgot PIN?</button>
+      <p id="forgotText" class="lock-help" hidden>Your data lives only on this phone, so there's no reset link. If fingerprint unlock is on, use it, then set a new PIN in Settings → PIN lock. Otherwise clear this app's data in your phone settings and restore your last backup.</p>
     </div>
   </div>
   <script src="db.js"></script>

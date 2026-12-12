@@ -681,3 +681,47 @@ body[data-tab="settings"] .fab { display: none; }
 #recSummary { margin-bottom: 12px; }
 #recSummary:empty { display: none; }
 #recDialog .check { margin-top: 16px !important; }
+/* v21: lock screen */
+.lock { display: flex; flex-direction: column; place-items: initial; padding: 0; background: var(--bg); transition: opacity .2s, transform .2s; }
+.lock.leaving { opacity: 0; transform: scale(1.03); }
+.lock-top { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
+  background: var(--header); color: var(--on-header); border-radius: 0 0 32px 32px; padding: calc(32px + env(safe-area-inset-top)) 24px 28px; min-height: 42%; }
+.lock-logo { width: 64px; height: 64px; border-radius: 20px; background: rgba(255,255,255,.14); display: grid; place-items: center; font-size: 34px; font-weight: 800; margin-bottom: 10px; }
+.lock-greet { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.lock-sub { margin: 0; font-size: 15px; opacity: .85; }
+.lock .pin-dots { margin: 22px 0 6px; gap: 18px; }
+.lock .pin-dots span { width: 14px; height: 14px; border: 2px solid currentColor; transition: background .12s, transform .12s; }
+.lock .pin-dots span.on { background: currentColor; transform: scale(1.1); }
+.lock-msg { min-height: 20px; margin: 4px 0 0; font-size: 14px; font-weight: 600; color: #fca5a5; }
+.lock-bottom { padding: 24px 24px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; }
+.lock .pin-pad { width: 100%; max-width: 300px; gap: 14px 22px; }
+.lock .pin-pad button { height: 68px; border-radius: 50%; border: 0; background: var(--card); color: var(--text); font: inherit; font-size: 26px; font-weight: 600;
+  box-shadow: var(--shadow); cursor: pointer; transition: transform .08s, background .08s; -webkit-tap-highlight-color: transparent; }
+.lock .pin-pad button:active { transform: scale(.94); background: var(--s2); }
+.lock .pin-pad .pk-fn { background: none; box-shadow: none; color: var(--muted); display: grid; place-items: center; }
+.lock .pin-pad .pk-fn svg { width: 28px; height: 28px; }
+.lock .pin-pad .pk-fn[data-k="bio"] { color: var(--brand); }
+.lock-link { margin-top: 16px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; padding: 8px; cursor: pointer; }
+.lock-help { max-width: 320px; text-align: center; font-size: 13px; color: var(--muted); margin: 4px 0 0; line-height: 1.5; }
+@media (min-height: 760px) { .lock .pin-pad button { height: 74px; } }
+
+/* v21: bank balance */
+.top.has-bank .hero-text { cursor: pointer; }
+.hero-label .upd { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.18); padding: 2px 8px; border-radius: 999px; vertical-align: 1px; }
+.bank-prompt { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; }
+.bp-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex: none; }
+.bp-ic svg { width: 20px; height: 20px; }
+.bp-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bp-t small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.bank-prompt .primary { padding: 9px 14px; }
+#bankDialog .amount-box { padding-top: 0; }
+.bank-how { margin-top: 16px; font-size: 14px; }
+.bank-how summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: 6px 0; }
+.bank-how .steps { margin-top: 8px; color: var(--muted); }
+#bankDialog .calc { margin-top: 8px; }
+.amount-line input { width: 4ch; min-width: 1.5ch; max-width: 260px; field-sizing: content; margin: 0; border: 0; background: none; padding: 2px 0;
+  text-align: center; font-size: 46px; font-weight: 800; letter-spacing: -.02em; color: var(--text); -moz-appearance: textfield; }
+.amount-line input:focus { outline: none; }
+.amount-line input::-webkit-outer-spin-button, .amount-line input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#lockAfterSeg button { font-size: 14px; padding: 9px 2px; }
+.amount-line input, #amount { field-sizing: fixed; }

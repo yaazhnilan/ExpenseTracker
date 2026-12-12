@@ -48,7 +48,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} }, accent: 'graphite', showPaise: false };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} }, accent: 'graphite', showPaise: false, bank: null };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -268,6 +268,7 @@ function render() {
   renderHero(spent, earned, invested, monthItems.length);
   $('actSummary').textContent = `${fmt(spent)} spent · ${monthItems.length} ${monthItems.length === 1 ? 'entry' : 'entries'}`;
 
+  renderBankPrompt();
   renderQuickHome();
   renderWeek();
   renderWhere(expenses, spent);
@@ -317,16 +318,99 @@ function renderHero(spent, earned, invested, count) {
     $('monthSub').textContent = settings.budget > 0 ? '' : 'Set a monthly budget in Settings to see what’s left';
     headline = fmt(spent) + ' spent';
   }
+  const bank = bankBalance();
+  $('top').classList.toggle('has-bank', bank !== null);
+  if (bank !== null) {
+    $('heroLabel').innerHTML = `Bank balance <span class="upd">Update</span>`;
+    $('monthTotal').textContent = fmt(bank);
+    $('monthSub').textContent = budget > 0
+      ? (spent <= budget ? `${fmt(round2(budget - spent))} left of your ${fmt(budget)} budget` : `${fmt(round2(spent - budget))} over your ${fmt(budget)} budget`)
+      : `Spent ${fmt(spent)} ${isYear() ? 'this year' : 'this month'}`;
+    headline = `${fmt(bank)} in bank`;
+  }
   const tiles = [];
   const safe = safeToSpend(spent, earned);
   if (safe) tiles.push(safe.over ? ['Safe per day', fmt(0)] : ['Safe per day', fmt(Math.floor(safe.perDay))]);
   if (earned) tiles.push(['Income', fmt(earned)], ['Saved', Math.round((earned - spent) / earned * 100) + '%']);
   else if (invested) tiles.push(['To savings', fmt(invested)]);
   if (safe && tiles.length < 3) tiles.push(['Days left', String(safe.daysLeft)]);
-  if (tiles.length < 3 && budget > 0) tiles.push(['Spent', fmt(spent)]);
+  if (tiles.length < 3 && (budget > 0 || bank !== null)) tiles.push(['Spent', fmt(spent)]);
   if (tiles.length < 3) tiles.push(['Entries', String(count)]);
   $('heroTiles').innerHTML = tiles.slice(0, 3).map(([k, v]) => `<div class="htile"><span>${k}</span><b>${v}</b></div>`).join('');
   $('miniText').textContent = `${periodLabel()} · ${headline}`;
+}
+
+// ---------- bank balance ----------
+// The person enters what's in their bank once; after that every entry moves it the way it moves their real account.
+function bankDelta(e) {
+  const b = settings.bank, m = e.method;
+  if (e.type === 'income') return m === 'Cash' ? 0 : e.amount;
+  if (e.type === 'expense') return m === 'Cash' || (m === 'Card' && b.card !== 'debit') ? 0 : -e.amount;
+  if (e.type === 'saving') return m === 'Cash' ? 0 : -e.amount;
+  if (e.type === 'transfer') return /between my accounts/i.test(e.category) ? 0 : -e.amount;
+  return 0;
+}
+const afterBankSet = e => e.date > settings.bank.asOf || (e.date === settings.bank.asOf && (e.created || 0) > settings.bank.setAt);
+function bankBalance() {
+  if (!settings.bank) return null;
+  return round2(entries.reduce((s, e) => s + (afterBankSet(e) ? bankDelta(e) : 0), settings.bank.amount));
+}
+let bankCard = 'credit';
+function openBank(welcome) {
+  const bal = bankBalance();
+  bankCard = settings.bank ? settings.bank.card || 'credit' : 'credit';
+  $('bankTitle').textContent = welcome ? 'Welcome! What’s in your bank?' : settings.bank ? 'Update bank balance' : 'Bank balance';
+  $('bankAmount').value = '';
+  $('bankAmount').placeholder = bal !== null ? String(bal) : '0';
+  $('bankRemove').hidden = !settings.bank;
+  $('bankSkip').hidden = !!settings.bank;
+  $('bankIntro').textContent = settings.bank
+    ? 'Check your bank app and enter the real balance. If it differs from the app, an entry may be missing; saving sets the app to match your bank.'
+    : 'Open your bank app and enter what’s in your account right now. From then on the app adds your income and takes out what you spend, so this matches your bank.';
+  renderBankForm();
+  $('bankDialog').showModal();
+  setTimeout(() => $('bankAmount').focus(), 50);
+}
+function renderBankForm() {
+  [...$('bankCardSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.card === bankCard));
+  const bal = bankBalance();
+  const v = parseFloat($('bankAmount').value);
+  if (bal === null) { $('bankDiff').innerHTML = ''; return; }
+  if (!isFinite(v)) { $('bankDiff').innerHTML = `The app has <b>${fmt(bal)}</b> since you set it on ${esc(dayLabel(settings.bank.asOf, true))}. Leave the amount empty to keep it.`; return; }
+  const d = round2(v - bal);
+  $('bankDiff').innerHTML = d === 0 ? '<span class="good">Matches the app exactly.</span>'
+    : `Your bank has <b>${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'}</b> than the app expected. ${d < 0 ? 'Maybe a payment wasn’t added.' : 'Maybe some income or a refund wasn’t added.'} Saving sets the app to your bank’s figure.`;
+}
+$('bankAmount').addEventListener('input', renderBankForm);
+$('bankCardSeg').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) { bankCard = b.dataset.card; renderBankForm(); } });
+$('bankForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = parseFloat($('bankAmount').value);
+  if (!isFinite(v)) {
+    if (!settings.bank) { $('bankAmount').focus(); return; }
+    settings.bank = { ...settings.bank, card: bankCard }; // only the card setting changed
+  } else {
+    settings.bank = { amount: round2(v), asOf: today(), setAt: Date.now(), card: bankCard };
+    settings.bankHistory = [...(settings.bankHistory || []), { amount: round2(v), at: Date.now() }].slice(-24);
+  }
+  settings.bankAsked = true;
+  saveSettings(); $('bankDialog').close(); render();
+  toast('Bank balance saved');
+});
+$('bankRemove').addEventListener('click', () => {
+  const before = settings.bank;
+  settings.bank = null; saveSettings(); $('bankDialog').close(); render();
+  toast('Stopped tracking bank balance', 'Undo', () => { settings.bank = before; saveSettings(); render(); });
+});
+$('bankSkip').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); $('bankDialog').close(); render(); });
+$('bankRow').addEventListener('click', () => openBank(false));
+$('bankPromptBtn').addEventListener('click', () => openBank(false));
+$('bankPromptX').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); render(); toast('You can add it any time in Settings → Bank balance'); });
+document.querySelector('.hero-text').addEventListener('click', () => { if (settings.bank) openBank(false); });
+function renderBankPrompt() {
+  $('bankPrompt').hidden = !!settings.bank || !!settings.bankAsked || !entries.length;
+  const bal = bankBalance();
+  $('sv-bank').textContent = bal === null ? 'Not set · keep the app in step with your bank' : `${fmt(bal)} · set ${dayLabel(settings.bank.asOf)}`;
 }
 
 // ---------- home cards ----------
@@ -739,6 +823,7 @@ function renderFormPickers() {
   $('catPicker').previousElementSibling.textContent = form.type === 'saving' ? 'Goal or investment' : form.type === 'transfer' ? 'Transfer type' : 'Category';
   $('saveBtn').textContent = editingId ? 'Save changes' : `Save ${form.type === 'saving' ? 'savings' : form.type}`;
   renderDateChips();
+  sizeAmount($('amount'));
 }
 function renderDateChips() {
   const v = $('date').value;
@@ -1221,15 +1306,39 @@ async function hashPin(pin, salt) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+const LOCK_AFTER = [[0, 'Always'], [60000, '1 min'], [300000, '5 min'], [900000, '15 min']];
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+let bioAvailable = false;
+if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => { bioAvailable = v; if ($('pinBox').isConnected) renderPinBox(); }).catch(() => {});
+}
 function renderPinBox() {
   const box = $('pinBox');
   if (!canHash) { box.innerHTML = '<p class="hint small">PIN lock needs the app opened over https (for example the GitHub Pages link).</p>'; return; }
   if (settings.pinHash) {
-    box.innerHTML = `<div class="row"><span style="flex:1">🔒 PIN is on</span><button type="button" id="pinOff" class="danger">Turn off</button></div>`;
-    $('pinOff').onclick = () => { settings.pinHash = ''; settings.pinSalt = ''; saveSettings(); renderPinBox(); toast('PIN turned off'); };
+    const after = settings.lockAfter ?? 60000;
+    box.innerHTML = `<div class="row"><span style="flex:1"><b>PIN is on</b></span><button type="button" id="pinChange" class="secondary">Change</button><button type="button" id="pinOff" class="danger">Turn off</button></div>
+      ${bioAvailable || settings.bioId ? `<label class="check"><input id="bioOn" type="checkbox"${settings.bioId ? ' checked' : ''}> Unlock with fingerprint or face</label>` : ''}
+      <div class="flabel-sm" style="margin:16px 0 8px">Ask for the PIN after the app has been in the background for</div>
+      <div class="seg" id="lockAfterSeg">${LOCK_AFTER.map(([v, l]) => `<button type="button" data-after="${v}" aria-pressed="${v === after}">${l}</button>`).join('')}</div>`;
+    $('pinOff').onclick = () => { settings.pinHash = ''; settings.pinSalt = ''; settings.bioId = ''; saveSettings(); renderPinBox(); toast('PIN turned off'); };
+    $('pinChange').onclick = () => { settings.pinHash = ''; saveSettings(); renderPinBox(); setTimeout(() => $('pinNew') && $('pinNew').focus(), 50); };
+    $('lockAfterSeg').onclick = e => { const b = e.target.closest('[data-after]'); if (!b) return; settings.lockAfter = Number(b.dataset.after); saveSettings(); renderPinBox(); };
+    if ($('bioOn')) $('bioOn').onchange = async e => {
+      if (!e.target.checked) { settings.bioId = ''; saveSettings(); toast('Fingerprint unlock off'); return; }
+      try {
+        const cred = await navigator.credentials.create({ publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Expense Tracker' },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'expense-tracker', displayName: 'Expense Tracker' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+        settings.bioId = b64(cred.rawId); saveSettings(); toast('Fingerprint unlock on');
+      } catch { e.target.checked = false; toast('Fingerprint unlock was not set up'); }
+    };
   } else {
-    box.innerHTML = `<div class="pin-row"><input id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" aria-label="New PIN">
-      <button type="button" id="pinSet" class="secondary">Set PIN</button></div>
+    box.innerHTML = `<div class="pin-row"><input id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN" aria-label="New PIN">
+      <button type="button" id="pinSet" class="primary">Set PIN</button></div>
       <p class="hint small">Asked when you open the app. Keeps casual snoopers out, but isn't encryption.</p>`;
     $('pinSet').onclick = async () => {
       const pin = $('pinNew').value;
@@ -1240,39 +1349,78 @@ function renderPinBox() {
     };
   }
 }
+async function bioUnlock() {
+  if (!settings.bioId || !window.PublicKeyCredential) return false;
+  try {
+    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64(settings.bioId) }], userVerification: 'required', timeout: 60000 } });
+    unlock(); return true;
+  } catch { return false; }
+}
 
-let typed = '';
+let typed = '', wrongTries = 0, lockedUntil = 0;
+function greeting() { const h = new Date().getHours(); return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 function showLock() {
   if (!settings.pinHash || !canHash) return;
   typed = '';
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('lockGreet').textContent = greeting();
+  $('lockSub').textContent = settings.bioId ? 'Use your fingerprint or enter your PIN' : 'Enter your PIN';
+  $('lockMsg').textContent = '';
+  $('forgotText').hidden = true;
+  $('lock').classList.remove('leaving');
   $('lock').hidden = false;
-  drawDots();
+  drawPad(); drawDots();
+  if (settings.bioId) setTimeout(bioUnlock, 250);
+}
+function unlock() {
+  const l = $('lock');
+  typed = ''; wrongTries = 0;
+  l.classList.add('leaving');
+  setTimeout(() => { l.hidden = true; l.classList.remove('leaving'); }, 220);
+  if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); }
 }
 function drawDots() {
   $('pinDots').innerHTML = [0, 1, 2, 3].map(i => `<span class="${i < typed.length ? 'on' : ''}"></span>`).join('');
 }
-$('pinPad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
-  .map(k => `<button type="button" class="${k ? '' : 'blank'}" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}</button>`).join('');
-$('pinPad').addEventListener('click', async e => {
-  const k = e.target.closest('button')?.dataset.k;
-  if (!k) return;
-  if (k === '⌫') typed = typed.slice(0, -1);
+const FP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>';
+const DEL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="m18 9-6 6M12 9l6 6"/></svg>';
+function drawPad() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', settings.bioId ? 'bio' : '', '0', 'del'];
+  $('pinPad').innerHTML = keys.map(k => k === 'bio' ? `<button type="button" class="pk-fn" data-k="bio" aria-label="Use fingerprint">${FP_SVG}</button>`
+    : k === 'del' ? `<button type="button" class="pk-fn" data-k="del" aria-label="Delete">${DEL_SVG}</button>`
+    : k ? `<button type="button" data-k="${k}">${k}</button>` : '<span></span>').join('');
+}
+async function pressKey(k) {
+  if (k === 'bio') { bioUnlock(); return; }
+  if (Date.now() < lockedUntil) return;
+  if (k === 'del') typed = typed.slice(0, -1);
   else if (typed.length < 4) typed += k;
   drawDots();
-  if (typed.length === 4) {
-    const ok = (await hashPin(typed, settings.pinSalt)) === settings.pinHash;
-    if (ok) { $('lock').hidden = true; typed = ''; if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); } }
-    else {
-      const d = $('pinDots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
-      typed = ''; setTimeout(drawDots, 300);
-    }
-  }
+  if (typed.length < 4) return;
+  const ok = (await hashPin(typed, settings.pinSalt)) === settings.pinHash;
+  if (ok) { unlock(); return; }
+  wrongTries++;
+  if (navigator.vibrate) navigator.vibrate(120);
+  const d = $('pinDots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
+  typed = ''; setTimeout(drawDots, 300);
+  if (wrongTries >= 5) {
+    lockedUntil = Date.now() + 30000; wrongTries = 0;
+    $('lockMsg').textContent = 'Too many tries. Wait 30 seconds.';
+    setTimeout(() => { $('lockMsg').textContent = ''; }, 30000);
+  } else $('lockMsg').textContent = 'Wrong PIN. Try again.';
+}
+$('pinPad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pressKey(b.dataset.k); });
+document.addEventListener('keydown', e => {
+  if ($('lock').hidden) return;
+  if (/^\d$/.test(e.key)) pressKey(e.key);
+  else if (e.key === 'Backspace') pressKey('del');
 });
+$('forgotBtn').addEventListener('click', () => { $('forgotText').hidden = !$('forgotText').hidden; });
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (Date.now() - hiddenAt > 60000) showLock();
+  if (Date.now() - hiddenAt >= (settings.lockAfter ?? 60000)) showLock();
   if (applyRecurring()) render();
 });
 $('budgetInput').addEventListener('input', () => {
@@ -2306,6 +2454,7 @@ function renderStorageInfo() {
   const autoAdded = applyRecurring();
   render();
   checkIncoming();
+  if (!entries.length && !settings.bank && !settings.bankAsked) whenUnlocked(() => openBank(true));
   if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
   cleanupReceipts().catch(() => {});
 })();
@@ -2559,3 +2708,12 @@ $('smsTryBtn').addEventListener('click', () => {
   closeSubpage(); setTab('home');
   openForm(null); $('formTitle').textContent = 'Review from SMS'; prefillFromSms(p, t);
 });
+
+// Big amount fields grow with what's typed so the ₹ sits right next to the number.
+function sizeAmount(inp) { const n = (inp.value || inp.placeholder || '0').length; inp.style.width = Math.min(11, Math.max(1.5, n * 0.6 + 0.25)) + 'em'; }
+document.querySelectorAll('.amount-line input').forEach(inp => {
+  inp.addEventListener('input', () => sizeAmount(inp));
+  new MutationObserver(() => sizeAmount(inp)).observe(inp, { attributes: true, attributeFilter: ['placeholder'] });
+  sizeAmount(inp);
+});
+['dialog', 'bankDialog'].forEach(id => $(id).addEventListener('focusin', () => $(id).querySelectorAll('.amount-line input').forEach(sizeAmount)));
