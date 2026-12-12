@@ -725,3 +725,12 @@ body[data-tab="settings"] .fab { display: none; }
 .amount-line input::-webkit-outer-spin-button, .amount-line input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 #lockAfterSeg button { font-size: 14px; padding: 9px 2px; }
 .amount-line input, #amount { field-sizing: fixed; }
+
+/* v23 salary month */
+.sal-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.sal-t { display: flex; flex-direction: column; min-width: 0; }
+.sal-t small { color: var(--muted); font-size: 13px; }
+.sal-seg { flex: 0 0 auto; width: 150px; margin: 0; }
+.sal-seg button { padding: 8px 6px; font-size: 14px; }
+.sal-all { margin-top: 12px; }

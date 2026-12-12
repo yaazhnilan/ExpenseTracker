@@ -53,7 +53,7 @@
       <div id="salaryPrompt" class="card bank-prompt" hidden>
         <span class="bp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/></svg></span>
         <span class="bp-t"><b>Salary paid at month end?</b><small id="salaryPromptText"></small></span>
-        <button type="button" id="salaryPromptBtn" class="primary">Yes</button>
+        <button type="button" id="salaryPromptBtn" class="primary">Review</button>
         <button type="button" id="salaryPromptX" class="iconbtn" aria-label="No, keep as is"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <section id="drafts" class="card drafts" hidden></section>
@@ -106,6 +106,7 @@
         <h1 class="page-title">Settings</h1>
         <div class="group-label">Money</div>
         <div class="group">
+          <button type="button" class="srow" id="salaryRow"><span class="em">💼</span><span class="st"><b>Salary month</b><small id="sv-salary">Choose which month each salary counts for</small></span><span class="ch">›</span></button>
           <button type="button" class="srow" id="bankRow"><span class="em">🏦</span><span class="st"><b>Bank balance</b><small id="sv-bank"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="budget"><span class="em">💰</span><span class="st"><b>Monthly budget</b><small id="sv-budget"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="categories"><span class="em">🏷️</span><span class="st"><b>Categories</b><small id="sv-cats"></small></span><span class="ch">›</span></button>
@@ -418,6 +419,18 @@
     </form>
   </dialog>
 
+  <dialog id="salaryDialog">
+    <form id="salaryForm" method="dialog">
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2>Salary month</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
+      <div class="sheet-body">
+      <p class="hint" style="margin-top:12px">A salary paid near the end of a month usually pays for the next month. Pick the month each salary should count for.</p>
+      <div class="seg sal-all"><button type="button" id="salAllNext">All late-month to next month</button></div>
+      <div id="salList" class="sal-list"></div>
+      <p id="salEmpty" class="hint" hidden>No salary entries yet. Add income with a Salary category and they'll show up here.</p>
+      </div>
+      <div class="sheet-foot"><button type="submit" id="salSave" class="primary">Save</button></div>
+    </form>
+  </dialog>
   <dialog id="recDialog">
     <form id="recForm" method="dialog">
       <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="recTitle">Repeating entry</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div>

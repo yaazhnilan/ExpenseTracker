@@ -203,7 +203,7 @@ const isCurrentMonth = () => viewYear === new Date().getFullYear() && viewMonth 
 const nextMonthOf = iso => { const [y, m] = iso.split('-').map(Number); const d = new Date(y, m, 1); return monthKey(d.getFullYear(), d.getMonth()); };
 const monthOf = e => (e.type === 'income' && e.forMonth) || e.date.slice(0, 7);
 const inKey = (e, key) => monthOf(e).startsWith(key);
-const isMonthEnd = iso => { const [y, m, d] = iso.split('-').map(Number); return d > daysIn(y, m - 1) - 5; };
+const isMonthEnd = iso => { const [y, m, d] = iso.split('-').map(Number); return d > daysIn(y, m - 1) - 7; };
 const autoNextMonth = (type, category, date) => type === 'income' && /salary|wage|payroll|stipend|pension/i.test(category || '') && isMonthEnd(date);
 
 // ---------- recurring ----------
@@ -416,20 +416,51 @@ $('bankRow').addEventListener('click', () => openBank(false));
 $('bankPromptBtn').addEventListener('click', () => openBank(false));
 $('bankPromptX').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); render(); toast('You can add it any time in Settings → Bank balance'); });
 document.querySelector('.hero-text').addEventListener('click', () => { if (settings.bank) openBank(false); });
-const monthEndSalaries = () => entries.filter(e => e.type === 'income' && e.forMonth === undefined && autoNextMonth('income', e.category, e.date));
+const isSalary = e => e.type === 'income' && /salary|wage|payroll|stipend|pension/i.test(e.category || '');
+const lateInMonth = iso => +iso.slice(8, 10) >= 20;
+const monthEndSalaries = () => entries.filter(e => isSalary(e) && e.forMonth === undefined && lateInMonth(e.date));
 function renderSalaryPrompt() {
   const list = settings.salaryAsked ? [] : monthEndSalaries();
   $('salaryPrompt').hidden = !list.length;
-  if (list.length) $('salaryPromptText').textContent = `Count ${list.length === 1 ? 'the salary' : `${list.length} salaries`} received in the last days of a month as next month's income?`;
+  if (list.length) $('salaryPromptText').textContent = `${list.length === 1 ? '1 salary was' : `${list.length} salaries were`} paid late in a month. Count ${list.length === 1 ? 'it' : 'them'} for the next month?`;
 }
-$('salaryPromptBtn').addEventListener('click', () => {
-  const list = monthEndSalaries();
-  list.forEach(e => { e.forMonth = nextMonthOf(e.date); });
-  settings.recurring.forEach(r => { if (r.type === 'income' && r.forNext === undefined && autoNextMonth('income', r.category, `${r.lastMonth || r.lastDate.slice(0, 7)}-${pad(r.day || 28)}`)) r.forNext = true; });
-  settings.salaryAsked = true; saveEntries(); saveSettings(); render();
-  toast(`${list.length} ${list.length === 1 ? 'salary' : 'salaries'} moved to the next month`, 'Undo', () => { list.forEach(e => { delete e.forMonth; }); saveEntries(); render(); });
+let salPick = {};
+const monName = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' }); };
+function openSalary() {
+  const list = entries.filter(isSalary).sort((a, b) => b.date.localeCompare(a.date));
+  salPick = {};
+  list.forEach(e => { salPick[e.id] = e.forMonth !== undefined ? e.forMonth !== e.date.slice(0, 7) : lateInMonth(e.date); });
+  renderSalaryList(list);
+  $('salaryDialog').showModal();
+}
+function renderSalaryList(list = entries.filter(isSalary).sort((a, b) => b.date.localeCompare(a.date))) {
+  $('salEmpty').hidden = !!list.length;
+  $('salAllNext').parentElement.hidden = !list.length;
+  $('salList').innerHTML = list.map(e => {
+    const same = e.date.slice(0, 7), next = nextMonthOf(e.date);
+    const d = new Date(e.date + 'T00:00');
+    return `<div class="sal-row"><span class="sal-t"><b>${fmt(e.amount)}</b><small>Paid ${d.getDate()} ${d.toLocaleString('en-IN', { month: 'short' })} ${d.getFullYear()}</small></span>
+      <div class="seg sal-seg" data-id="${e.id}"><button type="button" data-next="0" aria-pressed="${!salPick[e.id]}">${monName(same)}</button><button type="button" data-next="1" aria-pressed="${!!salPick[e.id]}">${monName(next)}</button></div></div>`;
+  }).join('');
+}
+$('salList').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-next]'); if (!b) return;
+  salPick[b.parentElement.dataset.id] = b.dataset.next === '1'; renderSalaryList();
 });
-$('salaryPromptX').addEventListener('click', () => { settings.salaryAsked = true; saveSettings(); render(); toast('Kept as is. You can change any income entry under "Counts for".'); });
+$('salAllNext').addEventListener('click', () => { entries.filter(isSalary).forEach(e => { if (lateInMonth(e.date)) salPick[e.id] = true; }); renderSalaryList(); });
+$('salaryForm').addEventListener('submit', () => {
+  let moved = 0;
+  entries.filter(isSalary).forEach(e => {
+    if (!(e.id in salPick)) return;
+    if (salPick[e.id]) { e.forMonth = nextMonthOf(e.date); moved++; } else e.forMonth = e.date.slice(0, 7);
+  });
+  settings.recurring.forEach(r => { if (isSalary(r) && r.forNext === undefined && autoNextMonth('income', r.category, `${r.lastMonth || r.lastDate.slice(0, 7)}-${pad(r.day || 28)}`)) r.forNext = true; });
+  settings.salaryAsked = true; saveEntries(); saveSettings(); render();
+  toast(moved ? `${moved} ${moved === 1 ? 'salary counts' : 'salaries count'} for the next month` : 'Saved');
+});
+$('salaryRow').addEventListener('click', openSalary);
+$('salaryPromptBtn').addEventListener('click', openSalary);
+$('salaryPromptX').addEventListener('click', () => { settings.salaryAsked = true; saveSettings(); render(); toast('Kept as is. Change it any time in Settings → Salary month.'); });
 function renderBankPrompt() {
   $('bankPrompt').hidden = !!settings.bank || !!settings.bankAsked || !entries.length;
   const bal = bankBalance();
