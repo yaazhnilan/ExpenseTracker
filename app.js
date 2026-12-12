@@ -213,6 +213,7 @@ function applyRecurring() {
     added++;
   };
   settings.recurring.forEach(rule => {
+    if (rule.paused) return;
     const freq = rule.freq || 'monthly';
     if (freq === 'daily' || freq === 'weekly') {
       // lastDate = date of the latest entry made by this rule
@@ -274,6 +275,7 @@ function render() {
   renderCoach();
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
   renderGoals();
+  renderRecPlan();
   renderAnnual();
   renderTax();
   renderLoans();
@@ -831,6 +833,7 @@ function upcomingThisMonth() {
   const now = new Date(), end = isoOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)), t = today();
   const out = [];
   settings.recurring.forEach(r => {
+    if (r.paused) return;
     let next;
     if ((r.freq || 'monthly') === 'monthly') {
       const [y, m] = r.lastMonth.split('-').map(Number);
@@ -1021,19 +1024,195 @@ function renderSettings() {
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
   renderAccentPicker();
   $('paiseOn').checked = !!settings.showPaise;
-  $('recList').innerHTML = settings.recurring.map(r =>
-    `<li>${iconFor(r.category, r.type)} <span>${esc(r.note || r.category)} · ${r.type === 'income' ? '+' : ''}${fmt(r.amount)}
-      <small style="color:var(--muted)">${describeRule(r)}</small></span><button type="button" data-rid="${r.id}">Stop</button></li>`).join('');
-  $('recEmpty').hidden = settings.recurring.length > 0;
+  renderRecPage();
   renderPinBox();
   renderTaxPage();
 }
-$('recList').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  settings.recurring = settings.recurring.filter(r => r.id !== b.dataset.rid);
-  saveSettings(); renderSettings();
-  toast('Stopped. Entries already added are kept.');
+// ---------- Recurring page: list, add, edit, pause, stop ----------
+const DAY_NAMES = [...Array(7)].map((_, i) => new Date(2024, 0, 7 + i).toLocaleDateString('en-IN', { weekday: 'long' })); // Sunday first
+const isoDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+function nextDate(r) {
+  if ((r.freq || 'monthly') === 'monthly') {
+    const [y, m] = r.lastMonth.split('-').map(Number);
+    const nd = new Date(y, m, 1);
+    return `${monthKey(nd.getFullYear(), nd.getMonth())}-${pad(Math.min(r.day, daysIn(nd.getFullYear(), nd.getMonth())))}`;
+  }
+  const d = isoDate(r.lastDate); d.setDate(d.getDate() + (r.freq === 'daily' ? 1 : 7));
+  return isoOf(d);
+}
+const perMonth = r => r.amount * ({ daily: 30.4, weekly: 4.35 }[r.freq] || 1);
+const freqText = r => {
+  const f = r.freq || 'monthly';
+  if (f === 'daily') return 'Every day';
+  if (f === 'weekly') return 'Every ' + DAY_NAMES[isoDate(nextDate(r)).getDay()];
+  return `Monthly on day ${r.day}`;
+};
+let recFilter = '';
+function renderRecPage() {
+  const active = settings.recurring.filter(r => !r.paused);
+  const sum = t => active.filter(r => r.type === t).reduce((s, r) => s + perMonth(r), 0);
+  const tiles = [['Expenses', sum('expense')], ['Savings', sum('saving')]];
+  if (sum('income')) tiles.push(['Income', sum('income')]);
+  $('recSummary').innerHTML = settings.recurring.length ? tiles.map(([k, v]) => `<div class="kpi"><span class="k">${k} a month</span><b>${fmt(Math.round(v))}</b></div>`).join('') : '';
+  $('recFilter').hidden = settings.recurring.length < 2;
+  [...$('recFilter').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.rf === recFilter));
+  const list = settings.recurring.filter(r => !recFilter || r.type === recFilter)
+    .sort((a, b) => (a.paused - b.paused) || nextDate(a).localeCompare(nextDate(b)));
+  $('recList').innerHTML = list.map(r => {
+    const sign = r.type === 'income' ? '+' : r.type === 'saving' ? '→ ' : r.type === 'transfer' ? '↔ ' : '';
+    const meta = r.paused ? `${freqText(r)} · Paused` : `${freqText(r)} · next ${dayLabel(nextDate(r))}`;
+    return `<button type="button" class="rec-row${r.paused ? ' paused' : ''}" data-rid="${r.id}">${tile(r.category, r.type)}
+      <span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(meta)}${r.method ? ' · ' + esc(r.method) : ''}</span></span>
+      <span class="amt ${r.type}">${sign}${fmt(r.amount)}</span></button>`;
+  }).join('');
+  $('recEmpty').hidden = list.length > 0;
+  $('recEmpty').textContent = settings.recurring.length ? 'None of this type.' : 'Nothing repeating yet. Add rent, SIPs, subscriptions or salary here, or pick Repeat when adding an entry.';
+}
+function renderRecPlan() {
+  const all = settings.recurring, active = all.filter(r => !r.paused);
+  let html = `<div class="goals-head"><h3>Repeating</h3><button type="button" data-go-sub="recurring">${all.length ? 'Manage' : '+ Add'}</button></div>`;
+  if (!all.length) { $('recPlan').innerHTML = html + `<p class="hint small empty-line">Rent, SIPs, subscriptions and salary, added for you on their dates.</p>`; return; }
+  const out = active.filter(r => r.type === 'expense').reduce((s, r) => s + perMonth(r), 0);
+  const sav = active.filter(r => r.type === 'saving').reduce((s, r) => s + perMonth(r), 0);
+  html += `<p class="card-sub">${fmt(Math.round(out))} expenses and ${fmt(Math.round(sav))} savings a month</p>`;
+  html += [...active].sort((a, b) => nextDate(a).localeCompare(nextDate(b))).slice(0, 3).map(r =>
+    `<button type="button" class="rec-row" data-rid="${r.id}">${tile(r.category, r.type)}<span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(freqText(r))} · next ${esc(dayLabel(nextDate(r)))}</span></span><span class="amt ${r.type}">${r.type === 'saving' ? '→ ' : r.type === 'income' ? '+' : ''}${fmt(r.amount)}</span></button>`).join('');
+  if (all.length > 3) html += `<button type="button" class="linkbtn" data-go-sub="recurring">See all ${all.length}</button>`;
+  $('recPlan').innerHTML = html;
+}
+$('recPlan').addEventListener('click', e => { const b = e.target.closest('[data-rid]'); if (b) openRec(settings.recurring.find(r => r.id === b.dataset.rid)); });
+$('recFilter').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (b) { recFilter = b.dataset.rf; renderRecPage(); } });
+$('recList').addEventListener('click', e => { const b = e.target.closest('[data-rid]'); if (b) openRec(settings.recurring.find(r => r.id === b.dataset.rid)); });
+$('recAddBtn').addEventListener('click', () => openRec(null));
+$('recWeekday').innerHTML = DAY_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+
+let editingRec = null, recForm = { type: 'expense', freq: 'monthly' };
+function renderRecForm(keepCat) {
+  [...$('recTypeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.type === recForm.type));
+  [...$('recFreqSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.freq === recForm.freq));
+  const cats = catsFor(recForm.type);
+  const cur = keepCat || $('recCat').value;
+  const names = cats.map(c => c.name);
+  if (cur && !names.includes(cur)) names.push(cur);
+  $('recCat').innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('');
+  $('recCat').value = names.includes(cur) ? cur : names[0];
+  $('recDayWrap').hidden = recForm.freq !== 'monthly';
+  $('recWeekdayWrap').hidden = recForm.freq !== 'weekly';
+  $('recStartWrap').hidden = !!editingRec;
+  updateRecNext();
+}
+function recPreview() {
+  // the rule as it would be saved, used for the "next entry" line
+  const r = buildRec();
+  return r ? nextDateAfterApply(r) : '';
+}
+function nextDateAfterApply(r) {
+  let n = nextDate(r);
+  const t = today();
+  // dates up to today are filled in when saved; show the first one after today too
+  let guard = 0;
+  while (n <= t && guard++ < 400) {
+    if ((r.freq || 'monthly') === 'monthly') r = { ...r, lastMonth: n.slice(0, 7) }; else r = { ...r, lastDate: n };
+    n = nextDate(r);
+  }
+  return n;
+}
+function updateRecNext() {
+  const r = buildRec();
+  if (!r) { $('recNext').innerHTML = ''; return; }
+  if ($('recPaused').checked) { $('recNext').innerHTML = 'Paused. Nothing new is added. When you turn it back on, it continues from the next date without filling in the gap.'; return; }
+  const first = nextDate(r);
+  const missed = first <= today();
+  $('recNext').innerHTML = `Next entry: <b>${esc(dayLabel(nextDateAfterApply(r), true))}</b>` +
+    (missed && !editingRec ? `<br>Past dates from ${esc(dayLabel(first, true))} will be added when you save.` : '');
+}
+// Builds the schedule from the form. New repeats start on the chosen date; edited ones continue after their latest entry.
+function buildRec() {
+  const freq = recForm.freq;
+  const day = Math.min(31, Math.max(1, parseInt($('recDay').value, 10) || 1));
+  const wd = Number($('recWeekday').value);
+  const base = editingRec ? { ...editingRec } : {};
+  const r = { ...base, freq, day: freq === 'monthly' ? day : (base.day || day) };
+  delete r.lastMonth; delete r.lastDate;
+  if (!editingRec) {
+    const start = $('recStart').value || today();
+    const sd = isoDate(start);
+    if (freq === 'monthly') {
+      const firstMonth = sd.getDate() <= Math.min(day, daysIn(sd.getFullYear(), sd.getMonth())) ? new Date(sd.getFullYear(), sd.getMonth(), 1) : new Date(sd.getFullYear(), sd.getMonth() + 1, 1);
+      const before = new Date(firstMonth.getFullYear(), firstMonth.getMonth() - 1, 1);
+      r.lastMonth = monthKey(before.getFullYear(), before.getMonth());
+    } else if (freq === 'weekly') {
+      const f = new Date(sd); while (f.getDay() !== wd) f.setDate(f.getDate() + 1);
+      f.setDate(f.getDate() - 7); r.lastDate = isoOf(f);
+    } else { const f = new Date(sd); f.setDate(f.getDate() - 1); r.lastDate = isoOf(f); }
+    return r;
+  }
+  // editing: anchor on the last date this repeat covered
+  let last = (editingRec.freq || 'monthly') === 'monthly' ? `${editingRec.lastMonth}-${pad(Math.min(editingRec.day, daysIn(...editingRec.lastMonth.split('-').map((v, i) => i ? Number(v) - 1 : Number(v)))))}` : editingRec.lastDate;
+  entries.forEach(e => { if (e.recurringId === editingRec.id && e.date > last) last = e.date; });
+  const resuming = editingRec.paused && !$('recPaused').checked;
+  const oldWd = (editingRec.freq || 'monthly') === 'weekly' ? isoDate(nextDate(editingRec)).getDay() : -1;
+  const changed = freq !== (editingRec.freq || 'monthly') || (freq === 'monthly' && day !== editingRec.day) || (freq === 'weekly' && wd !== oldWd);
+  const yest = isoOf(new Date(Date.now() - 86400000));
+  // a new schedule (or resuming after a pause) starts from today; it never back-fills
+  if ((resuming || changed) && last < yest) last = yest;
+  const ld = isoDate(last);
+  if (freq === 'monthly') {
+    // the month of "last" counts as done if its day has passed
+    const done = ld.getDate() >= Math.min(day, daysIn(ld.getFullYear(), ld.getMonth())) ? ld : new Date(ld.getFullYear(), ld.getMonth() - 1, 1);
+    r.lastMonth = monthKey(done.getFullYear(), done.getMonth());
+  } else if (freq === 'weekly') {
+    const f = new Date(ld); while (f.getDay() !== wd) f.setDate(f.getDate() - 1);
+    r.lastDate = isoOf(f);
+  } else r.lastDate = last;
+  return r;
+}
+function openRec(r) {
+  editingRec = r || null;
+  $('recTitle').textContent = r ? 'Edit repeat' : 'New repeat';
+  recForm = { type: r ? r.type : 'expense', freq: r ? (r.freq || 'monthly') : 'monthly' };
+  $('recNote').value = r ? (r.note || '') : '';
+  $('recAmount').value = r ? r.amount : '';
+  $('recMethod').value = r ? (r.method || '') : '';
+  $('recDay').value = r ? r.day : new Date().getDate();
+  $('recWeekday').value = String(r && r.freq === 'weekly' ? isoDate(nextDate(r)).getDay() : new Date().getDay());
+  $('recStart').value = today();
+  $('recPaused').checked = !!(r && r.paused);
+  $('recDelete').hidden = !r;
+  $('recSeeAll').hidden = !r || !entries.some(e => e.recurringId === r.id);
+  $('recCat').innerHTML = '';
+  renderRecForm(r ? r.category : catsFor('expense')[0].name);
+  $('recDialog').showModal();
+}
+$('recTypeSeg').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (b && b.dataset.type !== recForm.type) { recForm.type = b.dataset.type; $('recCat').innerHTML = ''; renderRecForm(catsFor(recForm.type)[0].name); } });
+$('recFreqSeg').addEventListener('click', e => { const b = e.target.closest('[data-freq]'); if (b) { recForm.freq = b.dataset.freq; renderRecForm(); } });
+['recDay', 'recWeekday', 'recStart', 'recPaused'].forEach(id => $(id).addEventListener('change', updateRecNext));
+$('recDay').addEventListener('input', updateRecNext);
+$('recForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const amount = round2(parseFloat($('recAmount').value));
+  if (!(amount > 0)) { $('recAmount').focus(); return; }
+  const r = buildRec();
+  Object.assign(r, { type: recForm.type, amount, category: $('recCat').value, method: $('recMethod').value, note: $('recNote').value.trim(), paused: $('recPaused').checked });
+  if (editingRec) settings.recurring = settings.recurring.map(x => x.id === editingRec.id ? r : x);
+  else { r.id = newId(); settings.recurring = [...settings.recurring, r]; }
+  saveSettings();
+  const n = applyRecurring();
+  $('recDialog').close();
+  render(); renderSettings();
+  toast((editingRec ? 'Repeat updated' : 'Repeat added') + (n ? ` · added ${n} ${n === 1 ? 'entry' : 'entries'}` : ''));
+});
+$('recDelete').addEventListener('click', () => {
+  const r = editingRec, before = [...settings.recurring];
+  settings.recurring = settings.recurring.filter(x => x.id !== r.id);
+  saveSettings(); $('recDialog').close(); render(); renderSettings();
+  toast('Stopped. Entries already added are kept.', 'Undo', () => { settings.recurring = before; saveSettings(); render(); renderSettings(); });
+});
+$('recSeeAll').addEventListener('click', () => {
+  const r = editingRec;
+  $('recDialog').close();
+  catFilter = ''; $('search').value = r.note || r.category;
+  closeSubpage(true); setTab('activity'); render();
 });
 
 // ---------- PIN lock ----------
@@ -2184,7 +2363,8 @@ function renderSettingsRows() {
   const lim = settings.categories.filter(c => c.budget > 0).length;
   $('sv-cats').textContent = `${settings.categories.length} categories${lim ? ` · ${lim} with limits` : ''}`;
   const n = settings.recurring.length;
-  $('sv-rec').textContent = n ? `${n} active ${n === 1 ? 'repeat' : 'repeats'}` : 'None';
+  const monthlyOut = settings.recurring.filter(r => !r.paused && r.type !== 'income').reduce((s, r) => s + perMonth(r), 0);
+  $('sv-rec').textContent = n ? `${n} ${n === 1 ? 'repeat' : 'repeats'} · ${fmt(Math.round(monthlyOut))} a month` : 'None';
   $('sv-sms').textContent = drafts.length ? `● ${drafts.length} waiting for review` : 'Share, paste or auto-add after each payment';
   $('sv-sms').classList.toggle('due', drafts.length > 0);
   $('sv-pin').textContent = settings.pinHash ? 'On' : 'Off';

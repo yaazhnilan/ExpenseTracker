@@ -83,6 +83,7 @@
       <div class="page-head"><h1 class="page-title">Plan</h1><button type="button" class="nav nav-plain" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
       <section id="networth" class="card"></section>
       <section id="goals" class="card"></section>
+      <section id="recPlan" class="card"></section>
       <section id="tax" class="card" hidden></section>
       <section id="annual" class="card"></section>
       <section id="loans" class="card"></section>
@@ -152,10 +153,19 @@
 
       <section class="subpage" data-page="recurring" hidden>
         <div class="subhead"><button type="button" class="back" aria-label="Back">‹</button><h1>Recurring</h1></div>
-        <div class="card">
-          <ul id="recList" class="catlist"></ul>
-          <p id="recEmpty" class="hint small">None yet. Pick Daily, Weekly or Monthly under "Repeat" when adding an entry.</p>
+        <div id="recSummary" class="kpis"></div>
+        <div class="seg rec-filter" id="recFilter" role="group" aria-label="Show">
+          <button type="button" data-rf="" aria-pressed="true">All</button>
+          <button type="button" data-rf="expense" aria-pressed="false">Expenses</button>
+          <button type="button" data-rf="saving" aria-pressed="false">Savings</button>
+          <button type="button" data-rf="income" aria-pressed="false">Income</button>
         </div>
+        <div class="card rec-card">
+          <div id="recList"></div>
+          <p id="recEmpty" class="hint small">Nothing repeating yet.</p>
+        </div>
+        <button type="button" id="recAddBtn" class="primary rec-add">Add a repeating entry</button>
+        <p class="hint small" style="padding:0 6px">Repeats add an entry on their date automatically. Editing one changes future entries; entries already added stay as they are.</p>
       </section>
 
       <section class="subpage" data-page="backup" hidden>
@@ -358,6 +368,51 @@
         <div class="sheet-extra"><button type="button" id="assetDelete" class="danger" hidden>Delete</button></div>
       </div>
       <div class="sheet-foot"><button type="button" id="assetCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="recDialog">
+    <form id="recForm" method="dialog">
+      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="recTitle">Repeating entry</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div>
+        <div class="seg" id="recTypeSeg">
+          <button type="button" data-type="expense">Expense</button>
+          <button type="button" data-type="saving">Saving</button>
+          <button type="button" data-type="income">Income</button>
+          <button type="button" data-type="transfer">Transfer</button>
+        </div></div>
+      <div class="sheet-body">
+      <label>Name or note
+        <input id="recNote" type="text" maxlength="100" placeholder="Netflix, Rent, SIP…">
+      </label>
+      <label>Amount (₹)
+        <input id="recAmount" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+      </label>
+      <label>Category
+        <select id="recCat"></select>
+      </label>
+      <label>Paid with
+        <select id="recMethod"><option value="">Not set</option><option>Cash</option><option>UPI</option><option>Card</option></select>
+      </label>
+      <label>Repeats</label>
+      <div class="seg" id="recFreqSeg">
+        <button type="button" data-freq="daily">Daily</button>
+        <button type="button" data-freq="weekly">Weekly</button>
+        <button type="button" data-freq="monthly">Monthly</button>
+      </div>
+      <label id="recDayWrap">On day of the month
+        <input id="recDay" type="number" inputmode="numeric" min="1" max="31" step="1">
+      </label>
+      <label id="recWeekdayWrap">On
+        <select id="recWeekday"></select>
+      </label>
+      <label id="recStartWrap">Starting from
+        <input id="recStart" type="date">
+      </label>
+      <label class="check"><input id="recPaused" type="checkbox"> Paused (no new entries until you turn this off)</label>
+      <div id="recNext" class="calc"></div>
+        <div class="sheet-extra"><button type="button" id="recDelete" class="danger" hidden>Stop repeating</button><button type="button" id="recSeeAll" class="secondary" hidden>See its entries</button></div>
+      </div>
+      <div class="sheet-foot"><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
