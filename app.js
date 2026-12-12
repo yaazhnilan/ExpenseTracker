@@ -370,6 +370,7 @@ function openBank(welcome) {
   bankCard = settings.bank ? settings.bank.card || 'credit' : 'credit';
   $('bankTitle').textContent = welcome ? 'Welcome! What’s in your bank?' : settings.bank ? 'Update bank balance' : 'Bank balance';
   $('bankAmount').value = '';
+  $('bankAsOf').value = today(); $('bankAsOf').max = today();
   $('bankAmount').placeholder = bal !== null ? String(bal) : '0';
   $('bankRemove').hidden = !settings.bank;
   $('bankSkip').hidden = !!settings.bank;
@@ -384,11 +385,31 @@ function renderBankForm() {
   [...$('bankCardSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.card === bankCard));
   const bal = bankBalance();
   const v = parseFloat($('bankAmount').value);
+  renderBankMath(isFinite(v));
   if (bal === null) { $('bankDiff').innerHTML = ''; return; }
   if (!isFinite(v)) { $('bankDiff').innerHTML = `The app has <b>${fmt(bal)}</b> since you set it on ${esc(dayLabel(settings.bank.asOf, true))}. Leave the amount empty to keep it.`; return; }
   const d = round2(v - bal);
   $('bankDiff').innerHTML = d === 0 ? '<span class="good">Matches the app exactly.</span>'
     : `Your bank has <b>${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'}</b> than the app expected. ${d < 0 ? 'Maybe a payment wasn’t added.' : 'Maybe some income or a refund wasn’t added.'} Saving sets the app to your bank’s figure.`;
+}
+function renderBankMath(typing) {
+  const b = settings.bank;
+  $('bankMath').hidden = !b || typing;
+  if (!b || typing) return;
+  let inc = 0, out = 0, sav = 0, tr = 0, cash = 0, cc = 0;
+  entries.forEach(e => {
+    if (!afterBankSet(e)) return;
+    const d = bankDelta(e);
+    if (d === 0) { if (e.type !== 'transfer') { if (e.method === 'Cash') cash += e.amount; else if (e.method === 'Card') cc += e.amount; } return; }
+    if (e.type === 'income') inc += d; else if (e.type === 'expense') out -= d; else if (e.type === 'saving') sav -= d; else tr -= d;
+  });
+  const row = (l, v, sign = '') => `<div class="bm-row"><span>${l}</span><b>${sign}${fmt(v)}</b></div>`;
+  const skipped = [cash && `${fmt(cash)} in cash`, cc && `${fmt(cc)} on credit card`].filter(Boolean);
+  $('bankMath').innerHTML = row(`Balance at start of ${esc(dayLabel(b.asOf, true))}`, b.amount)
+    + row('Income since then', inc, '+ ') + row('Spent since then', out, '− ')
+    + (sav ? row('Saved or invested', sav, '− ') : '') + (tr ? row('Withdrawals and bills', tr, '− ') : '')
+    + `<div class="bm-row bm-total"><span>In your bank now</span><b>${fmt(bankBalance())}</b></div>`
+    + (skipped.length ? `<p class="hint">Not taken from the bank: ${skipped.join(' and ')}.${cc ? ' Card bills come out when you add them as a Transfer.' : ''}</p>` : '');
 }
 $('bankAmount').addEventListener('input', renderBankForm);
 $('bankCardSeg').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) { bankCard = b.dataset.card; renderBankForm(); } });
@@ -399,7 +420,9 @@ $('bankForm').addEventListener('submit', e => {
     if (!settings.bank) { $('bankAmount').focus(); return; }
     settings.bank = { ...settings.bank, card: bankCard }; // only the card setting changed
   } else {
-    settings.bank = { amount: round2(v), asOf: today(), setAt: Date.now(), card: bankCard };
+    const asOf = $('bankAsOf').value && $('bankAsOf').value < today() ? $('bankAsOf').value : today();
+    // today: count entries added from now on. earlier day: count everything dated from that day on.
+    settings.bank = { amount: round2(v), asOf, setAt: asOf === today() ? Date.now() : 0, card: bankCard };
     settings.bankHistory = [...(settings.bankHistory || []), { amount: round2(v), at: Date.now() }].slice(-24);
   }
   settings.bankAsked = true;

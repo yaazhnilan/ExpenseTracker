@@ -399,7 +399,11 @@
         <label for="bankAmount">In your bank today</label>
         <div class="amount-line"><span class="rs">₹</span><input id="bankAmount" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>
       </div>
+      <label for="bankAsOf">This was my balance at the start of</label>
+      <input id="bankAsOf" type="date">
+      <p class="hint" id="bankAsOfHint">Pick an earlier date to count salaries and spends you've already added from that day on.</p>
       <div id="bankDiff" class="calc"></div>
+      <div id="bankMath" class="bank-math" hidden></div>
       <label>Card payments are made with</label>
       <div class="seg" id="bankCardSeg">
         <button type="button" data-card="credit">Credit card</button>

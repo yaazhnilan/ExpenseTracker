@@ -734,3 +734,11 @@ body[data-tab="settings"] .fab { display: none; }
 .sal-seg { flex: 0 0 auto; width: 150px; margin: 0; }
 .sal-seg button { padding: 8px 6px; font-size: 14px; }
 .sal-all { margin-top: 12px; }
+
+/* v24 bank math */
+.bank-math { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; }
+.bm-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+.bm-row span { color: var(--muted); }
+.bm-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
+.bm-total span { color: var(--text); font-weight: 600; }
+.bank-math .hint { margin: 8px 0 0; }
