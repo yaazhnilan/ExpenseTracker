@@ -281,6 +281,7 @@ function render() {
   renderQuickHome();
   renderWeek();
   renderWhere(expenses, spent);
+  renderSavings();
   renderRecent(monthItems);
   renderCoach();
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
@@ -529,6 +530,62 @@ function renderWeek() {
   box.innerHTML = `<h3>Last 7 days</h3><p class="card-sub"><b>${fmt(round2(total))}</b>${cmp}</p>
     <svg class="vchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending per day over the last 7 days"><line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}"/>${bars}</svg>`;
 }
+// ---------- monthly savings ----------
+function savedIn(key) {
+  let saved = 0, inc = 0, exp = 0; const by = {};
+  entries.forEach(e => {
+    if (!inKey(e, key)) return;
+    if (e.type === 'saving') { saved += e.amount; by[e.category] = (by[e.category] || 0) + e.amount; }
+    else if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount;
+  });
+  return { saved: round2(saved), inc, exp, left: round2(inc - exp - saved), by };
+}
+function savingsMonths() {
+  const n = isYear() ? 12 : 6, out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = isYear() ? new Date(viewYear, 11 - i, 1) : new Date(viewYear, viewMonth - i, 1);
+    const key = monthKey(d.getFullYear(), d.getMonth());
+    out.push({ key, d, ...savedIn(key) });
+  }
+  return out;
+}
+function savingsChart(months) {
+  const max = Math.max(...months.map(m => m.saved), 1);
+  const W = 320, H = 124, base = 96, step = W / months.length, bw = Math.min(30, step * 0.6);
+  const cur = isYear() ? null : monthKey(viewYear, viewMonth);
+  const bars = months.map((m, i) => {
+    const h = m.saved ? Math.max(4, m.saved / max * 76) : 0;
+    const x = i * step + (step - bw) / 2;
+    const lbl = m.d.toLocaleDateString('en-IN', { month: isYear() ? 'narrow' : 'short' });
+    const name = m.d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    return `<g><rect class="hit" x="${(i * step).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H}"><title>${name}: saved ${fmt(m.saved)}${m.inc ? ` (${Math.round(m.saved / m.inc * 100)}% of income)` : ''}</title></rect>
+      ${h ? `<rect class="${m.key === cur || (cur === null && i === months.length - 1) ? 'b-save' : 'b-save-muted'}" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"/>` : ''}
+      ${h && !isYear() ? `<text class="v" x="${(x + bw / 2).toFixed(1)}" y="${(base - h - 5).toFixed(1)}" text-anchor="middle">${shortAmt(m.saved)}</text>` : ''}
+      <text x="${(x + bw / 2).toFixed(1)}" y="${base + 18}" text-anchor="middle">${lbl}</text></g>`;
+  }).join('');
+  return `<svg class="vchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Amount saved each month"><line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}"/>${bars}</svg>`;
+}
+const shortAmt = v => v >= 1e7 ? (v / 1e7).toFixed(1).replace(/\.0$/, '') + 'Cr' : v >= 1e5 ? (v / 1e5).toFixed(1).replace(/\.0$/, '') + 'L' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(Math.round(v));
+function savingsBody() {
+  const months = savingsMonths();
+  if (months.every(m => !m.saved)) return '';
+  const now = isYear() ? months.reduce((a, m) => ({ saved: a.saved + m.saved, inc: a.inc + m.inc, left: a.left + m.left, by: Object.entries(m.by).reduce((o, [k, v]) => (o[k] = (o[k] || 0) + v, o), a.by) }), { saved: 0, inc: 0, left: 0, by: {} }) : months[months.length - 1];
+  const avg = months.filter(m => m.saved).reduce((s, m) => s + m.saved, 0) / Math.max(1, months.filter(m => m.saved).length);
+  const pct = now.inc ? Math.round(now.saved / now.inc * 100) : null;
+  const cats = Object.entries(now.by).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const period = isYear() ? `in ${viewYear}` : 'this month';
+  return `<h3>Savings</h3>
+    <div class="sv-top"><div><span class="k">Saved ${period}</span><b>${fmt(round2(now.saved))}</b>${pct !== null ? `<small>${pct}% of income</small>` : ''}</div>
+      <div><span class="k">Left over</span><b class="${now.left < 0 ? 'neg' : ''}">${fmt(round2(now.left))}</b><small>income − spent − saved</small></div></div>
+    ${savingsChart(months)}
+    <p class="card-sub">Average ${fmt(Math.round(avg))} a month${isYear() ? '' : ' over the months you saved'}</p>
+    ${cats.length ? `<div class="sv-cats">${cats.map(([c, v]) => `<span class="sv-chip">${esc(c)} <b>${fmt(round2(v))}</b></span>`).join('')}</div>` : ''}`;
+}
+function renderSavings() {
+  const box = $('savingsCard');
+  const html = savingsBody();
+  box.hidden = !html; box.innerHTML = html;
+}
 function catSplit(expenses, limit) {
   const by = {};
   expenses.forEach(e => { by[e.category] = (by[e.category] || 0) + e.amount; });
@@ -614,7 +671,7 @@ function renderSummary(expenses, spent, money) {
   const byMethod = {};
   expenses.forEach(e => { const m = e.method || 'Not set'; byMethod[m] = (byMethod[m] || 0) + e.amount; });
   if (Object.keys(byMethod).some(m => m !== 'Not set')) html += card('How you paid', '', barRows(byMethod, spent, m => esc(m)));
-  if (!isYear()) { const st = savingsTrend(); if (st) html += `<section class="card">${st}</section>`; }
+  { const sb = savingsBody(), st = isYear() ? '' : savingsTrend(); if (sb || st) html += `<section class="card">${sb}${st ? (sb ? '<div style="height:14px"></div>' : '') + st : ''}</section>`; }
   html += `<button type="button" class="secondary report-btn" id="reportBtn">Print or save ${isYear() ? 'year' : 'month'} report as PDF</button>`;
   summary.innerHTML = html;
 }

@@ -742,3 +742,18 @@ body[data-tab="settings"] .fab { display: none; }
 .bm-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
 .bm-total span { color: var(--text); font-weight: 600; }
 .bank-math .hint { margin: 8px 0 0; }
+
+/* v25 savings */
+.vchart .b-save { fill: var(--cat2); }
+.vchart .b-save-muted { fill: color-mix(in srgb, var(--cat2) 45%, var(--card)); }
+.vchart text.v { font-size: 11px; font-weight: 600; fill: var(--text); }
+.sv-top { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 6px 0 10px; }
+.sv-top > div { display: flex; flex-direction: column; }
+.sv-top .k { font-size: 13px; color: var(--muted); }
+.sv-top b { font-size: 22px; letter-spacing: -.01em; }
+.sv-top b.neg { color: var(--danger); }
+.sv-top small { font-size: 12.5px; color: var(--muted); }
+.sv-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sv-chip { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--bg); color: var(--muted); }
+.sv-chip b { color: var(--text); font-weight: 600; margin-left: 4px; }
+.vchart .b-save, .vchart .b-save-muted { stroke: none; }
