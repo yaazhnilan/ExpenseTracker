@@ -1,6 +1,6 @@
 :root {
   --bg: #f6f7f9; --card: #fff; --text: #1f2937; --muted: #6b7280; --line: #e5e7eb;
-  --brand: #0f766e; --brand-soft: #ccfbf1; --danger: #b91c1c; --income: #15803d; --warn: #b45309;
+  --brand: #1f2937; --brand-soft: #e5e7eb; --danger: #b91c1c; --income: #15803d; --warn: #b45309;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --bg: #0b1120; --card: #111827; --text: #e5e7eb; --muted: #9ca3af; --line: #1f2937;
@@ -15,7 +15,7 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 button, input, label.filebtn { font: inherit; }
 
 .top { position: sticky; top: 0; z-index: 5; padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
-  background: #0f766e; color: #fff; }
+  background: var(--header, #1f2937); color: var(--on-header, #fff); }
 .toprow { display: flex; align-items: center; gap: 8px; max-width: 560px; margin: 0 auto; }
 .sub { font-size: 13px; opacity: .9; min-height: 1em; }
 .gear { position: absolute; right: 12px; top: calc(4px + env(safe-area-inset-top)); background: none; border: 0;
