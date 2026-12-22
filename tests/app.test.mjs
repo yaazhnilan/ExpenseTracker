@@ -142,9 +142,13 @@ app('lock: a wrong PIN stays locked, five in a row wait, the right one opens', {
 });
 
 app('offline: opens without a connection after the first visit', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)] } }, async (page, { context }) => {
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  // Wait for the offline copy to be installed. Don't wait for it to control this page: a page that
+  // was already loading when it activated is only taken over on the next open, which is the one tested here.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(r => r.active.state === 'activated' || new Promise(done => {
+    r.active.addEventListener('statechange', () => done(true), { once: true });
+  })));
   await context.setOffline(true);
   await page.reload(); await ready(page);
+  assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller), 'page did not come from the offline copy');
   assert.equal(await page.evaluate(() => entries.length), 1);
 });
