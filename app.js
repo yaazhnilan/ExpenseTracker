@@ -1780,7 +1780,7 @@ async function restoreJSON(text) {
     known.add(e.id); added++;
   });
   const s = data.settings || {};
-  // Merge settings: budget/theme from the backup, union of categories and recurring rules. PIN is kept as is.
+  // Merge settings: budget, theme and colour from the backup, union of categories and recurring rules. PIN is kept as is.
   const cats = [...settings.categories];
   (s.categories || []).forEach(c => {
     const i = cats.findIndex(x => x.name === c.name);
@@ -1791,6 +1791,8 @@ async function restoreJSON(text) {
     ...settings,
     budget: s.budget > 0 ? s.budget : settings.budget,
     theme: s.theme || settings.theme,
+    accent: s.accent || settings.accent,
+    showPaise: s.showPaise ?? settings.showPaise,
     categories: cats,
     recurring: [...settings.recurring, ...(s.recurring || []).filter(r => !recIds.has(r.id))],
     goals: [...settings.goals, ...(s.goals || []).filter(g => !settings.goals.some(x => x.id === g.id))],
@@ -1799,7 +1801,15 @@ async function restoreJSON(text) {
     assets: [...settings.assets, ...(s.assets || []).filter(a => !settings.assets.some(x => x.id === a.id))],
     nwHistory: { ...(s.nwHistory || {}), ...settings.nwHistory },
     tax: s.tax && s.tax.on && !(settings.tax || {}).on ? s.tax : settings.tax,
+    hiddenTips: { ...(s.hiddenTips || {}), ...(settings.hiddenTips || {}) },
+    bankAsked: settings.bankAsked || s.bankAsked,
+    salaryAsked: settings.salaryAsked || s.salaryAsked,
   };
+  // A balance already set on this phone wins; otherwise bring back the one in the backup.
+  if (!settings.bank && s.bank && Number.isFinite(s.bank.amount) && /^\d{4}-\d{2}-\d{2}$/.test(s.bank.asOf)) {
+    settings.bank = s.bank;
+    settings.bankHistory = s.bankHistory || [];
+  }
   // receipt photos (backups from version 2 on)
   let photos = 0;
   for (const [id, url] of Object.entries(data.receipts || {})) {
