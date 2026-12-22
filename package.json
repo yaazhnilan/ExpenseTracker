@@ -1,0 +1,23 @@
+{
+  "name": "expense-tracker",
+  "private": true,
+  "description": "Developer tools only. The app itself has no build step and no dependencies.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "specs": "openspec validate --all --strict --no-interactive",
+    "verify": "npm run check && npm run specs && npm test",
+    "shots": "node scripts/shots.mjs"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.2",
+    "playwright": "1.63.0"
+  },
+  "overrides": {
+    "tar": "^8.1.5"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  }
+}

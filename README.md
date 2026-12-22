@@ -68,3 +68,6 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+## For developers
+The app has no build step. The developer tools are optional: `npm ci`, then `npm run verify` runs the checks, the specs and the browser tests. `CLAUDE.md` has the project rules, `openspec/specs/` describes how the app behaves, and `.claude/skills/` has the project's skills.

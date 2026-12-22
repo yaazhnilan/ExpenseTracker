@@ -1,0 +1,9 @@
+# GitHub Pages: publish the app only, not the developer files.
+exclude:
+  - node_modules
+  - package.json
+  - package-lock.json
+  - openspec
+  - scripts
+  - tests
+  - CLAUDE.md

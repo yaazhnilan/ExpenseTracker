@@ -1,0 +1,150 @@
+// The rules in openspec/specs, checked in the real app.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { start, stop, openApp, ready, saved, addEntry, entry } from './helpers.mjs';
+before(start); after(stop);
+
+const app = (name, opts, fn) => test(name, async () => {
+  const a = await openApp(opts);
+  try { await fn(a.page, a); assert.deepEqual(a.errors, [], 'errors in the page'); } finally { await a.close(); }
+});
+const bank = page => page.evaluate(() => bankBalance());
+
+app('entries: an added expense is still there after a reload', {}, async page => {
+  await addEntry(page, { amount: 120.5, category: 'Food', method: 'UPI', note: 'Lunch' });
+  await page.reload(); await ready(page);
+  const [e] = await page.evaluate(() => entries);
+  assert.deepEqual([e.type, e.amount, e.category, e.method, e.date, e.note], ['expense', 120.5, 'Food', 'UPI', '2026-12-15', 'Lunch']);
+});
+
+app('entries: savings and transfers are not spending', {}, async page => {
+  await addEntry(page, { amount: 100, method: 'UPI' });
+  await addEntry(page, { type: 'saving', amount: 5000 });
+  await addEntry(page, { type: 'transfer', amount: 2000 });
+  assert.match(await page.textContent('#actSummary'), /^₹100 spent · 3 entries$/);
+});
+
+app('entries: delete can be undone', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)] } }, async page => {
+  await page.click('#tabbar [data-tab="activity"]');
+  await page.click('#list .item'); await page.click('#deleteBtn');
+  assert.equal(await page.evaluate(() => entries.length), 0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await saved(page);
+  assert.equal((await page.evaluate(() => DB.allEntries())).length, 1);
+});
+
+app('entries: notes are shown as text, never run as HTML', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40, { note: '<img src=x onerror="window.hacked=1">' })] } }, async page => {
+  await page.click('#tabbar [data-tab="activity"]');
+  assert.match(await page.textContent('#list'), /<img src=x/);
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+});
+
+app('months: salary on the 30th counts for next month', {}, async page => {
+  await addEntry(page, { type: 'income', amount: 50000, category: 'Salary', date: '2026-11-30' });
+  const [e] = await page.evaluate(() => entries);
+  assert.equal(e.date, '2026-11-30'); assert.equal(e.forMonth, '2026-12');
+});
+
+app('months: salary early in the month, and other income, count for their own month', {}, async page => {
+  await addEntry(page, { type: 'income', amount: 50000, category: 'Salary', date: '2026-12-01' });
+  await addEntry(page, { type: 'income', amount: 900, category: 'Other income', date: '2026-11-30' });
+  assert.deepEqual(await page.evaluate(() => entries.map(monthOf)), ['2026-12', '2026-11']);
+});
+
+app('repeats: missed months are added once, on the last day of short months', { now: '2026-04-30T10:00:00', seed: { settings: {
+  recurring: [{ id: 'r', type: 'expense', amount: 10, category: 'Rent', method: 'UPI', note: '', freq: 'monthly', day: 31, lastMonth: '2026-01' }] } } }, async page => {
+  const dates = () => page.evaluate(() => entries.map(e => e.date).sort());
+  assert.deepEqual(await dates(), ['2026-02-28', '2026-03-31', '2026-04-30']);
+  await saved(page); await page.reload(); await ready(page);
+  assert.equal((await dates()).length, 3);
+});
+
+app('repeats: weekly catches up, paused adds nothing', { seed: { settings: { recurring: [
+  { id: 'w', type: 'expense', amount: 10, category: 'Food', freq: 'weekly', lastDate: '2026-12-01' },
+  { id: 'p', type: 'expense', amount: 10, category: 'Food', freq: 'daily', lastDate: '2026-12-01', paused: true }] } } }, async page => {
+  assert.deepEqual(await page.evaluate(() => entries.map(e => [e.recurringId, e.date])), [['w', '2026-12-08'], ['w', '2026-12-15']]);
+});
+
+app('bank: moves the way the real account does', { seed: { settings: { bank: { amount: 10000, asOf: '2026-12-01', setAt: 0, card: 'credit' } }, entries: [
+  entry('old', '2026-11-30', 'expense', 999),
+  entry('upi', '2026-12-02', 'expense', 100), entry('cash', '2026-12-02', 'expense', 50, { method: 'Cash' }), entry('card', '2026-12-02', 'expense', 700, { method: 'Card' }),
+  entry('inc', '2026-12-03', 'income', 5000), entry('sip', '2026-12-04', 'saving', 1000),
+  entry('bill', '2026-12-05', 'transfer', 700, { category: 'Credit card bill' }), entry('own', '2026-12-05', 'transfer', 3000, { category: 'Between my accounts' }),
+] } }, async page => {
+  assert.equal(await bank(page), 10000 - 100 + 5000 - 1000 - 700);
+  await page.evaluate(() => { settings.bank.card = 'debit'; });
+  assert.equal(await bank(page), 10000 - 100 - 700 + 5000 - 1000 - 700);
+});
+
+app('bank: with today\'s balance, only entries added afterwards count', { seed: { entries: [entry('a', '2026-12-15', 'expense', 500)] } }, async page => {
+  await page.evaluate(() => openBank(false));
+  await page.fill('#bankAmount', '2000');
+  await page.click('#bankForm button[type="submit"]'); await saved(page);
+  assert.equal(await bank(page), 2000);
+  await page.clock.runFor(1000);
+  await addEntry(page, { amount: 300, method: 'UPI' });
+  assert.equal(await bank(page), 1700);
+});
+
+app('planning: safe to spend uses the budget, else 80% of income', { seed: { settings: { budget: 17000 } } }, async page => {
+  const safe = (s, e) => page.evaluate(([s, e]) => safeToSpend(s, e), [s, e]);
+  assert.equal((await safe(0, 0)).perDay, 1000); // 17 days left, today included
+  assert.equal((await safe(20000, 0)).perDay, 0);
+  await page.evaluate(() => { settings.budget = 0; });
+  assert.equal((await safe(0, 21250)).perDay, 1000);
+  assert.equal(await safe(0, 0), null);
+});
+
+app('planning: loan balance and payoff', {}, async page => {
+  const [zero, one, never] = await page.evaluate(() => [payoff(12000, 0, 1000), balanceAfter(100000, 12, 5000, 1), payoff(100000, 12, 900)]);
+  assert.deepEqual(zero, { months: 12, interest: 0 });
+  assert.equal(Math.round(one), 96000);
+  assert.equal(never, null);
+});
+
+app('sms: a link opens a draft, and the same SMS is not added twice', { hash: '#sms=' + encodeURIComponent('Rs.250 debited from A/c XX1234 on 14-12-26 to VPA swiggy@okaxis UPI') }, async page => {
+  assert.equal(await page.evaluate(() => entries.length), 0);
+  assert.equal(await page.textContent('#formTitle'), 'Review from SMS');
+  assert.equal(await page.inputValue('#amount'), '250');
+  await page.click('#saveBtn'); await saved(page);
+  assert.deepEqual(await page.evaluate(() => [entries.length, entries[0].category, drafts.length]), [1, 'Food', 0]);
+  await page.evaluate(() => handleIncomingSms('Rs.250 debited from A/c XX1234 on 14-12-26 to VPA swiggy@okaxis UPI'));
+  assert.deepEqual(await page.evaluate(() => [entries.length, drafts.length]), [1, 0]);
+});
+
+app('backup: no PIN in the file, and restoring twice adds nothing twice', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)], settings: { budget: 9000 } } }, async page => {
+  await page.evaluate(async () => { settings.pinSalt = 's'; settings.pinHash = await hashPin('1234', 's'); });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => fullBackup())]);
+  const text = await readFile(await dl.path(), 'utf8'), data = JSON.parse(text);
+  assert.ok(!text.includes('pinHash') && !text.includes('pinSalt'));
+  assert.equal(data.entries.length, 1); assert.equal(data.settings.budget, 9000);
+  await page.evaluate(async t => { entries = []; settings.budget = 0; await restoreJSON(t); await restoreJSON(t); }, text);
+  assert.deepEqual(await page.evaluate(() => [entries.length, settings.budget, !!settings.pinHash]), [1, 9000, true]);
+});
+
+app('backup: CSV cells survive commas, quotes and line breaks', {}, async page => {
+  const cell = 'Tea, "special"\nx';
+  assert.deepEqual(await page.evaluate(c => parseCSV(['a', c].map(csvCell).join(',')), cell), [['a', cell]]);
+});
+
+app('lock: a wrong PIN stays locked, five in a row wait, the right one opens', {}, async page => {
+  await page.evaluate(async () => { settings.pinSalt = 's'; settings.pinHash = await hashPin('1234', 's'); saveSettings(); });
+  await saved(page); await page.reload(); await ready(page);
+  const type = async pin => { for (const k of pin) await page.click(`#pinPad [data-k="${k}"]`); };
+  assert.ok(await page.isVisible('#lock'));
+  for (let i = 1; i <= 5; i++) { await type('0000'); await page.waitForFunction(() => typed === '' && document.getElementById('lockMsg').textContent); await page.clock.runFor(400); }
+  assert.match(await page.textContent('#lockMsg'), /Wait 30 seconds/);
+  await type('1234'); assert.ok(await page.isVisible('#lock'));
+  await page.clock.runFor(31000);
+  await type('1234'); await page.clock.runFor(400);
+  await page.waitForSelector('#lock', { state: 'hidden' });
+});
+
+app('offline: opens without a connection after the first visit', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)] } }, async (page, { context }) => {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload(); await ready(page);
+  assert.equal(await page.evaluate(() => entries.length), 1);
+});
