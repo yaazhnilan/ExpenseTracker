@@ -35,9 +35,9 @@ test('restore: a new phone gets the colour and other settings back', async () =>
   assert.equal(colour, '#7e22ce');
 });
 
-test('restore: an old backup without a colour, or with a bank balance, still works', async () => {
+test('restore: an old backup without a colour, or with a bank balance or 80C tracking, still works', async () => {
   const old = Buffer.from(JSON.stringify({ app: 'expense-tracker', version: 2, entries: oldPhone.entries,
-    settings: { budget: 5000, bank: { amount: 10000, asOf: '2026-12-01', setAt: 0, card: 'credit' } } }));
+    settings: { budget: 5000, bank: { amount: 10000, asOf: '2026-12-01', setAt: 0, card: 'credit' }, tax: { on: true, other: { 2026: 20000 } } } }));
   const { count, settings } = await restoreOn({ settings: { accent: 'teal' } }, old);
-  assert.deepEqual([count, settings.accent, settings.budget, settings.bank], [1, 'teal', 5000, undefined]);
+  assert.deepEqual([count, settings.accent, settings.budget, settings.bank, settings.tax], [1, 'teal', 5000, undefined, undefined]);
 });

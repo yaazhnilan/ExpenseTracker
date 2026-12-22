@@ -48,7 +48,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} }, accent: 'graphite', showPaise: false };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, accent: 'graphite', showPaise: false };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -287,7 +287,6 @@ function render() {
   renderGoals();
   renderRecPlan();
   renderAnnual();
-  renderTax();
   renderLoans();
   renderNetWorth();
   renderList(monthItems);
@@ -1161,7 +1160,6 @@ function renderSettings() {
   $('paiseOn').checked = !!settings.showPaise;
   renderRecPage();
   renderPinBox();
-  renderTaxPage();
 }
 // ---------- Recurring page: list, add, edit, pause, stop ----------
 const DAY_NAMES = [...Array(7)].map((_, i) => new Date(2024, 0, 7 + i).toLocaleDateString('en-IN', { weekday: 'long' })); // Sunday first
@@ -1694,7 +1692,6 @@ async function restoreJSON(text) {
     loans: [...settings.loans, ...(s.loans || []).filter(a => !settings.loans.some(x => x.id === a.id))],
     assets: [...settings.assets, ...(s.assets || []).filter(a => !settings.assets.some(x => x.id === a.id))],
     nwHistory: { ...(s.nwHistory || {}), ...settings.nwHistory },
-    tax: s.tax && s.tax.on && !(settings.tax || {}).on ? s.tax : settings.tax,
     hiddenTips: { ...(s.hiddenTips || {}), ...(settings.hiddenTips || {}) },
     salaryAsked: settings.salaryAsked || s.salaryAsked,
   };
@@ -1856,8 +1853,6 @@ function insights(expenses, spent, days, daysSoFar) {
   // budget status
   const s = safeToSpend(spent, 0);
   if (s && s.over) out.push(`⚠️ You're over this month's budget. Try to keep spending to essentials for the rest of the month (${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'}).`);
-  const tx = taxStatus();
-  if (tx && cur && tx.left > 0 && tx.monthsLeft <= 3) out.push(`🧾 ${fmt(tx.left)} of your 80C limit is still unused. Invest by 31 March to save up to ${fmt(Math.round(tx.left * 0.312))} in tax (30% slab).`);
   if (!out.length) return '';
   return `<h3>Worth knowing</h3><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
@@ -2146,7 +2141,7 @@ function renderLoans() {
   const loans = settings.loans;
   let html = `<div class="goals-head"><h3>Loans & EMIs</h3><button type="button" id="newLoanBtn">+ Add</button></div>`;
   if (!loans.length) {
-    html += `<p class="hint small empty-line">See payoff dates and what a prepayment saves.</p>`;
+    html += `<p class="hint small empty-line">See what is left on each loan and when it ends.</p>`;
     $('loans').innerHTML = html; return;
   }
   let totalEmi = 0, totalBal = 0;
@@ -2173,20 +2168,6 @@ function renderLoans() {
   $('loans').innerHTML = html;
 }
 let editingLoan = null;
-function loanCalc() {
-  const B = parseFloat($('loanBalance').value), rate = parseFloat($('loanRate').value), emi = parseFloat($('loanEmi').value);
-  if (!(B > 0) || !(rate >= 0) || !(emi > 0)) { $('loanCalc').innerHTML = ''; $('prepayOut').innerHTML = ''; return; }
-  const p = payoff(B, rate, emi);
-  $('loanCalc').innerHTML = !p ? `<span class="bad">This EMI doesn't cover the monthly interest (${fmt(Math.round(B * rate / 1200))}).</span>`
-    : `Paid off by <b>${monthLabel(p.months)}</b> (${yrsMos(p.months)}) · total interest left about <b>${fmt(Math.round(p.interest))}</b>`;
-  const X = parseFloat($('loanPrepay').value);
-  if (p && X > 0 && X < B) {
-    const q = payoff(B - X, rate, emi);
-    $('prepayOut').innerHTML = `Prepaying ${fmt(X)} now (same EMI) closes the loan <span class="good">${yrsMos(p.months - q.months)} earlier</span> and saves about <span class="good">${fmt(Math.round(p.interest - q.interest))}</span> in interest.`;
-  } else if (p && X >= B) $('prepayOut').innerHTML = `That would close the loan and save about <span class="good">${fmt(Math.round(p.interest))}</span> in interest.`;
-  else $('prepayOut').innerHTML = '';
-}
-['loanBalance', 'loanRate', 'loanEmi', 'loanPrepay'].forEach(id => $(id).addEventListener('input', loanCalc));
 function openLoan(l) {
   editingLoan = l ? l.id : null;
   $('loanTitle').textContent = l ? 'Edit loan' : 'Add loan';
@@ -2195,9 +2176,7 @@ function openLoan(l) {
   $('loanBalance').value = l ? loanBalance(l) : '';
   $('loanRate').value = l ? l.rate : '';
   $('loanEmi').value = l ? l.emi : '';
-  $('loanPrepay').value = '';
   $('loanDelete').hidden = !l;
-  loanCalc();
   $('loanDialog').showModal();
 }
 $('loans').addEventListener('click', e => {
@@ -2570,8 +2549,6 @@ function renderSettingsRows() {
   $('sv-sms').textContent = drafts.length ? `● ${drafts.length} waiting for review` : 'Share, paste or auto-add after each payment';
   $('sv-sms').classList.toggle('due', drafts.length > 0);
   $('sv-pin').textContent = settings.pinHash ? 'On' : 'Off';
-  const tx = taxStatus();
-  $('sv-tax').textContent = tx ? `${fmt(tx.used)} of ₹1.5L used this year` : 'Off · for the old tax regime';
   $('sv-theme').textContent = `${currentAccent().name} · ${{ auto: 'Auto', light: 'Light', dark: 'Dark' }[settings.theme] || 'Auto'} theme`;
   let last = 0;
   try { last = Number(localStorage.getItem('expenses.lastBackup')) || 0; } catch {}
@@ -2581,57 +2558,6 @@ function renderSettingsRows() {
   sb.classList.toggle('due', ago < 0 || ago > 7);
   $('sv-storage').textContent = `Data is stored only on this phone · ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`;
 }
-
-// ---------- tax saving (80C, old regime) ----------
-const LIMIT_80C = 150000;
-const CATS_80C = ['PPF / EPF', 'ELSS (tax saver)', 'Tax-saver FD', 'Sukanya Samriddhi'];
-function fyStart(d = new Date()) { return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; } // FY starts 1 April
-function taxStatus() {
-  const t = settings.tax || {};
-  if (!t.on) return null;
-  const fy = fyStart();
-  const from = `${fy}-04-01`, to = `${fy + 1}-03-31`;
-  const logged = entries.filter(e => e.type === 'saving' && CATS_80C.includes(e.category) && e.date >= from && e.date <= to)
-    .reduce((s, e) => s + e.amount, 0);
-  const other = Number((t.other || {})[fy]) || 0;
-  const used = round2(logged + other);
-  const now = new Date();
-  const monthsLeft = (fy + 1 - now.getFullYear()) * 12 + 2 - now.getMonth() + 1; // months incl. this one until March
-  return { fy, logged: round2(logged), other, used, left: Math.max(0, round2(LIMIT_80C - used)), monthsLeft: Math.max(1, monthsLeft) };
-}
-function renderTax() {
-  const tx = taxStatus();
-  $('tax').hidden = !tx;
-  if (!tx) return;
-  const pct = Math.min(100, tx.used / LIMIT_80C * 100);
-  const label = `FY ${tx.fy}–${String(tx.fy + 1).slice(2)}`;
-  let html = `<div class="goals-head"><h3>Tax saving · 80C</h3><button type="button" id="taxEditBtn">Edit</button></div>
-    <div class="g-top" style="display:flex;justify-content:space-between;margin-top:10px;font-weight:600"><span>${fmt(tx.used)} used</span><span>of ${fmt(LIMIT_80C)}</span></div>
-    <div class="bar" style="height:8px;margin-top:6px"><span style="width:${pct}%;${tx.left ? '' : 'background:var(--income)'}"></span></div>
-    <p class="hint small">${label} · logged ${fmt(tx.logged)}${tx.other ? ` + other ${fmt(tx.other)}` : ''}. `;
-  html += tx.left
-    ? `${fmt(tx.left)} left: about ${fmt(Math.ceil(tx.left / tx.monthsLeft))}/month until 31 March.</p>`
-    : `🎉 Limit fully used for this year.</p>`;
-  $('tax').innerHTML = html;
-}
-$('tax').addEventListener('click', e => { if (e.target.closest('#taxEditBtn')) { setTab('settings'); openSubpage('tax'); } });
-function renderTaxPage() {
-  const t = settings.tax || { on: false, other: {} };
-  $('taxOn').checked = !!t.on;
-  $('taxMore').hidden = !t.on;
-  const v = (t.other || {})[fyStart()];
-  $('taxOther').value = v > 0 ? v : '';
-}
-$('taxOn').addEventListener('change', () => {
-  settings.tax = { other: {}, ...(settings.tax || {}), on: $('taxOn').checked };
-  saveSettings(); renderTaxPage(); render();
-});
-$('taxOther').addEventListener('input', () => {
-  const v = parseFloat($('taxOther').value);
-  const t = { other: {}, ...(settings.tax || {}) };
-  t.other = { ...t.other, [fyStart()]: v > 0 ? round2(v) : 0 };
-  settings.tax = t; saveSettings(); render();
-});
 
 // ---------- add from bank SMS ----------
 let drafts = [], smsSeen = [], merchantCats = {}, smsCtx = null, afterUnlock = null;

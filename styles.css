@@ -224,8 +224,6 @@ form select { display: block; width: 100%; margin-top: 4px; padding: 12px; borde
 .calc { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; line-height: 1.5; }
 .calc:empty { display: none; }
 .calc b { color: var(--text); }
-.calc .good { color: var(--income); font-weight: 600; }
-.calc .bad { color: var(--danger); font-weight: 600; }
 .nw-big { font-size: 28px; font-weight: 800; margin: 6px 0 2px; }
 .nw-big.neg { color: var(--danger); }
 .nw-change { font-size: 13px; color: var(--muted); }
