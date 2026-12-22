@@ -68,3 +68,6 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+## For developers
+The app has no build step. The developer tools are optional: `npm ci`, then `npm run verify` runs the checks, the specs and the browser tests. `AGENTS.md` has the project rules for any coding agent (Codex, Cursor, Copilot, Claude Code and others), `openspec/specs/` describes how the app behaves, and `.agents/skills/` has the project's skills.

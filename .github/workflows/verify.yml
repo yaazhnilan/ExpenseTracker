@@ -1,0 +1,28 @@
+name: Verify
+on:
+  pull_request:
+  push:
+    branches: [claude/project-thread-guntfr]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+        env:
+          CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      - run: npm run specs
+        env:
+          OPENSPEC_TELEMETRY: '0'
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

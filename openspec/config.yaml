@@ -1,0 +1,19 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  A personal expense tracker for one person in India, used on an Android phone. Amounts are in rupees.
+  Plain HTML, CSS and JavaScript with no build step and no runtime dependencies. GitHub Pages serves the repository as it is.
+  All data stays on the phone. There is no server, account or analytics.
+  People already have real data in the app, so every change must open existing data and old backups.
+  Specs describe what the person sees and what is stored, not function names.
+
+rules:
+  proposal:
+    - Keep it under one page and in plain language. The owner reads it on a phone.
+    - Say what happens to data that is already in the app.
+  specs:
+    - Use real rupee amounts and dates in scenarios, so each one can become a test.
+  tasks:
+    - Include a test for every new or changed scenario that can be tested.
+    - End with raising the version in sw.js and running npm run verify.

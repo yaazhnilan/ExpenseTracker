@@ -1,0 +1,3 @@
+#!/bin/sh
+# Works with every tool and by hand. Fast checks, about a second.
+exec node scripts/check.mjs

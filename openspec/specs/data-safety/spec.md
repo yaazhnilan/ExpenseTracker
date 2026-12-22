@@ -1,0 +1,41 @@
+# data-safety Specification
+
+## Purpose
+Keeping the person's money data on their phone, safe across updates, and portable through backups.
+
+## Requirements
+
+### Requirement: Data stays on the phone
+Entries, settings, SMS text and receipt photos SHALL be stored only on the device. The app MUST NOT send them over the network, and has no analytics.
+
+#### Scenario: Using the app
+- **WHEN** the person adds entries, photos and SMS messages
+- **THEN** none of it leaves the phone unless they export or share it themselves
+
+### Requirement: Updates keep old data working
+A new version SHALL open data and backups from earlier versions without losing entries.
+
+#### Scenario: New setting added
+- **WHEN** a version adds a setting that saved data does not have
+- **THEN** the app uses the default and leaves everything else as it was
+
+### Requirement: Backups leave out the PIN
+A full backup SHALL contain entries, settings and receipt photos. It MUST NOT contain the PIN or anything derived from it.
+
+#### Scenario: Backup with a PIN set
+- **WHEN** the person makes a full backup while the PIN is on
+- **THEN** the file has no PIN hash or salt
+
+### Requirement: Restore adds, never overwrites
+Restoring SHALL add entries that are missing and skip ones already there. The current PIN is kept.
+
+#### Scenario: Restore the same file twice
+- **WHEN** the person restores the same backup twice
+- **THEN** each entry exists once
+
+### Requirement: Works offline
+After the first visit the app SHALL open and work without a connection.
+
+#### Scenario: No connection
+- **WHEN** the phone is offline and the person opens the app
+- **THEN** the app opens with all entries
