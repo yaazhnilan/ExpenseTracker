@@ -1,0 +1,4 @@
+#!/bin/sh
+# Everything: checks, specs and browser tests.
+if [ ! -x node_modules/.bin/openspec ]; then echo "Developer tools are not installed. Run: npm ci" >&2; exit 1; fi
+OPENSPEC_TELEMETRY=0 exec npm run -s verify
