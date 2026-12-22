@@ -9,7 +9,6 @@ const app = (name, opts, fn) => test(name, async () => {
   const a = await openApp(opts);
   try { await fn(a.page, a); assert.deepEqual(a.errors, [], 'errors in the page'); } finally { await a.close(); }
 });
-const bank = page => page.evaluate(() => bankBalance());
 
 app('entries: an added expense is still there after a reload', {}, async page => {
   await addEntry(page, { amount: 120.5, category: 'Food', method: 'UPI', note: 'Lunch' });
@@ -66,25 +65,16 @@ app('repeats: weekly catches up, paused adds nothing', { seed: { settings: { rec
   assert.deepEqual(await page.evaluate(() => entries.map(e => [e.recurringId, e.date])), [['w', '2026-12-08'], ['w', '2026-12-15']]);
 });
 
-app('bank: moves the way the real account does', { seed: { settings: { bank: { amount: 10000, asOf: '2026-12-01', setAt: 0, card: 'credit' } }, entries: [
-  entry('old', '2026-11-30', 'expense', 999),
-  entry('upi', '2026-12-02', 'expense', 100), entry('cash', '2026-12-02', 'expense', 50, { method: 'Cash' }), entry('card', '2026-12-02', 'expense', 700, { method: 'Card' }),
-  entry('inc', '2026-12-03', 'income', 5000), entry('sip', '2026-12-04', 'saving', 1000),
-  entry('bill', '2026-12-05', 'transfer', 700, { category: 'Credit card bill' }), entry('own', '2026-12-05', 'transfer', 3000, { category: 'Between my accounts' }),
-] } }, async page => {
-  assert.equal(await bank(page), 10000 - 100 + 5000 - 1000 - 700);
-  await page.evaluate(() => { settings.bank.card = 'debit'; });
-  assert.equal(await bank(page), 10000 - 100 - 700 + 5000 - 1000 - 700);
+app('home: old bank balance data is ignored, and Home shows what was spent', { seed: { settings: { bankAsked: false, bank: { amount: 10000, asOf: '2026-12-01', setAt: 0, card: 'credit' } },
+  entries: [entry('a', '2026-12-10', 'expense', 500)] } }, async page => {
+  assert.equal(await page.textContent('#heroLabel'), 'Spent');
+  assert.equal(await page.textContent('#monthTotal'), '₹500');
+  assert.ok(!/bank balance/i.test(await page.evaluate(() => document.body.textContent)));
 });
 
-app('bank: with today\'s balance, only entries added afterwards count', { seed: { entries: [entry('a', '2026-12-15', 'expense', 500)] } }, async page => {
-  await page.evaluate(() => openBank(false));
-  await page.fill('#bankAmount', '2000');
-  await page.click('#bankForm button[type="submit"]'); await saved(page);
-  assert.equal(await bank(page), 2000);
+app('home: a new person is not asked anything when the app opens', { seed: {} }, async page => {
   await page.clock.runFor(1000);
-  await addEntry(page, { amount: 300, method: 'UPI' });
-  assert.equal(await bank(page), 1700);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('dialog[open]').length), 0);
 });
 
 app('planning: safe to spend uses the budget, else 80% of income', { seed: { settings: { budget: 17000 } } }, async page => {
