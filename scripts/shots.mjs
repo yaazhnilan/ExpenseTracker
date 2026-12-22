@@ -16,7 +16,7 @@ for (const m of ['10', '11', '12']) {
     entries.push(entry(`e${m}${d}`, `2026-${m}-${String(d).padStart(2, '0')}`, 'expense', amount + d, { category, method: ['UPI', 'Card', 'Cash'][d % 3], note: 'Sample' }));
   }
 }
-const settings = { budget: 25000, bank: { amount: 40000, asOf: '2026-12-01', setAt: 0, card: 'credit' }, goals: [{ id: 'g', name: 'Emergency fund', icon: '🛟', target: 100000, start: 20000 }] };
+const settings = { budget: 25000, goals: [{ id: 'g', name: 'Emergency fund', icon: '🛟', target: 100000, start: 20000 }] };
 
 await mkdir(out, { recursive: true });
 await start();

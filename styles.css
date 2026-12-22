@@ -705,20 +705,13 @@ body[data-tab="settings"] .fab { display: none; }
 .lock-help { max-width: 320px; text-align: center; font-size: 13px; color: var(--muted); margin: 4px 0 0; line-height: 1.5; }
 @media (min-height: 760px) { .lock .pin-pad button { height: 74px; } }
 
-/* v21: bank balance */
-.top.has-bank .hero-text { cursor: pointer; }
-.hero-label .upd { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.18); padding: 2px 8px; border-radius: 999px; vertical-align: 1px; }
-.bank-prompt { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; }
+/* v21: prompt card on Home, amount fields */
+.home-prompt { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; }
 .bp-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex: none; }
 .bp-ic svg { width: 20px; height: 20px; }
 .bp-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bp-t small { font-size: 13px; color: var(--muted); line-height: 1.35; }
-.bank-prompt .primary { padding: 9px 14px; }
-#bankDialog .amount-box { padding-top: 0; }
-.bank-how { margin-top: 16px; font-size: 14px; }
-.bank-how summary { cursor: pointer; font-weight: 600; color: var(--brand); padding: 6px 0; }
-.bank-how .steps { margin-top: 8px; color: var(--muted); }
-#bankDialog .calc { margin-top: 8px; }
+.home-prompt .primary { padding: 9px 14px; }
 .amount-line input { width: 4ch; min-width: 1.5ch; max-width: 260px; field-sizing: content; margin: 0; border: 0; background: none; padding: 2px 0;
   text-align: center; font-size: 46px; font-weight: 800; letter-spacing: -.02em; color: var(--text); -moz-appearance: textfield; }
 .amount-line input:focus { outline: none; }
@@ -734,14 +727,6 @@ body[data-tab="settings"] .fab { display: none; }
 .sal-seg { flex: 0 0 auto; width: 150px; margin: 0; }
 .sal-seg button { padding: 8px 6px; font-size: 14px; }
 .sal-all { margin-top: 12px; }
-
-/* v24 bank math */
-.bank-math { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; }
-.bm-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
-.bm-row span { color: var(--muted); }
-.bm-total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; }
-.bm-total span { color: var(--text); font-weight: 600; }
-.bank-math .hint { margin: 8px 0 0; }
 
 /* v25 savings */
 .vchart .b-save { fill: var(--cat2); }

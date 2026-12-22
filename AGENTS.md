@@ -16,7 +16,7 @@ A personal expense tracker (PWA) for one person in India. Plain HTML, CSS and Ja
 - `npm run verify`: checks, specs and tests, under a minute. Run it before every push. If Chromium is missing, run `npx playwright install chromium`.
 - `npm run check`: one-second checks. Run it after editing app files.
 - `npx openspec <command>`: the OpenSpec CLI. The skills write it as `openspec`.
-- `npm test`, or one test: `node --test --test-name-pattern='bank' tests/app.test.mjs`
+- `npm test`, or one test: `node --test --test-name-pattern='backup' tests/app.test.mjs`
 - `npm run shots`: phone screenshots of every tab into `.shots/`. `npm start`: http://localhost:8000
 
 ## How to work

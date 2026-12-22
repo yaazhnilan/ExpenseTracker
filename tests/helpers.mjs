@@ -21,9 +21,9 @@ export async function openApp({ now = '2026-12-15T10:00:00', seed, hash = '', da
   if (seed) {
     await page.evaluate(async s => {
       await DB.replaceEntries(s.entries || []);
-      await DB.set('settings', { bankAsked: true, ...(s.settings || {}) });
+      await DB.set('settings', s.settings || {});
     }, seed);
-  } else await page.evaluate(() => DB.set('settings', { bankAsked: true })); // skip the welcome sheet
+  }
   if (hash) { await page.goto('about:blank'); await page.goto(server.url + hash); } // a cold start from the link
   else await page.reload();
   await ready(page);

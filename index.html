@@ -44,13 +44,7 @@
         <button id="nagBackupBtn" type="button" class="linkbtn">Back up</button>
         <button id="nagClose" type="button" class="iconbtn" aria-label="Remind me later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <div id="bankPrompt" class="card bank-prompt" hidden>
-        <span class="bp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M19 21V10M9 21V10M15 21V10M2 10l10-6 10 6z"/></svg></span>
-        <span class="bp-t"><b>Add your bank balance</b><small>The app keeps it in step with your bank as you add entries.</small></span>
-        <button type="button" id="bankPromptBtn" class="primary">Add</button>
-        <button type="button" id="bankPromptX" class="iconbtn" aria-label="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-      </div>
-      <div id="salaryPrompt" class="card bank-prompt" hidden>
+      <div id="salaryPrompt" class="card home-prompt" hidden>
         <span class="bp-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/></svg></span>
         <span class="bp-t"><b>Salary paid at month end?</b><small id="salaryPromptText"></small></span>
         <button type="button" id="salaryPromptBtn" class="primary">Review</button>
@@ -108,7 +102,6 @@
         <div class="group-label">Money</div>
         <div class="group">
           <button type="button" class="srow" id="salaryRow"><span class="em">💼</span><span class="st"><b>Salary month</b><small id="sv-salary">Choose which month each salary counts for</small></span><span class="ch">›</span></button>
-          <button type="button" class="srow" id="bankRow"><span class="em">🏦</span><span class="st"><b>Bank balance</b><small id="sv-bank"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="budget"><span class="em">💰</span><span class="st"><b>Monthly budget</b><small id="sv-budget"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="categories"><span class="em">🏷️</span><span class="st"><b>Categories</b><small id="sv-cats"></small></span><span class="ch">›</span></button>
           <button type="button" class="srow" data-sub="tax"><span class="em">🧾</span><span class="st"><b>Tax saving (80C)</b><small id="sv-tax"></small></span><span class="ch">›</span></button>
@@ -388,39 +381,6 @@
         <div class="sheet-extra"><button type="button" id="assetDelete" class="danger" hidden>Delete</button></div>
       </div>
       <div class="sheet-foot"><button type="button" id="assetCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="bankDialog">
-    <form id="bankForm" method="dialog">
-      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="bankTitle">Bank balance</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
-      <div class="sheet-body">
-      <p id="bankIntro" class="hint" style="margin-top:12px">Open your bank app and enter what's in your account right now. From then on the app adds your income and takes out what you spend, so this matches your bank.</p>
-      <div class="amount-box">
-        <label for="bankAmount">In your bank today</label>
-        <div class="amount-line"><span class="rs">₹</span><input id="bankAmount" type="number" inputmode="decimal" step="0.01" placeholder="0"></div>
-      </div>
-      <label for="bankAsOf">This was my balance at the start of</label>
-      <input id="bankAsOf" type="date">
-      <p class="hint" id="bankAsOfHint">Pick an earlier date to count salaries and spends you've already added from that day on.</p>
-      <div id="bankDiff" class="calc"></div>
-      <div id="bankMath" class="bank-math" hidden></div>
-      <label>Card payments are made with</label>
-      <div class="seg" id="bankCardSeg">
-        <button type="button" data-card="credit">Credit card</button>
-        <button type="button" data-card="debit">Debit card</button>
-      </div>
-      <details class="bank-how"><summary>How it's worked out</summary>
-        <ul class="steps">
-          <li>Income received by UPI, card or bank goes in. Cash income doesn't.</li>
-          <li>UPI payments, savings and investments come out. Cash payments don't.</li>
-          <li>Credit card payments come out when you log the card bill as a Transfer. Debit card payments come out straight away.</li>
-          <li>Cash withdrawals (Transfer → Cash withdrawal) come out. Moving money between your own accounts doesn't change it.</li>
-        </ul>
-      </details>
-        <div class="sheet-extra"><button type="button" id="bankRemove" class="danger" hidden>Stop tracking</button><button type="button" id="bankSkip" class="secondary" hidden>Skip for now</button></div>
-      </div>
-      <div class="sheet-foot"><button type="submit" id="bankSave" class="primary">Save</button></div>
     </form>
   </dialog>
 

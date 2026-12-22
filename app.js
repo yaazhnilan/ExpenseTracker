@@ -48,7 +48,7 @@ function loadJSON(key, fallback) {
 }
 // Data lives in IndexedDB (see db.js). We keep an in-memory copy for fast rendering
 // and write changes through to the database in order.
-const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} }, accent: 'graphite', showPaise: false, bank: null };
+const DEFAULT_SETTINGS = { budget: 0, categories: DEFAULT_CATEGORIES, theme: 'auto', recurring: [], pinHash: '', pinSalt: '', goals: [], annual: [], loans: [], assets: [], nwHistory: {}, tax: { on: false, other: {} }, accent: 'graphite', showPaise: false };
 let entries = [];
 let settings = { ...DEFAULT_SETTINGS };
 let writeChain = Promise.resolve();
@@ -276,7 +276,6 @@ function render() {
   renderHero(spent, earned, invested, monthItems.length);
   $('actSummary').textContent = `${fmt(spent)} spent · ${monthItems.length} ${monthItems.length === 1 ? 'entry' : 'entries'}`;
 
-  renderBankPrompt();
   renderSalaryPrompt();
   renderQuickHome();
   renderWeek();
@@ -328,118 +327,19 @@ function renderHero(spent, earned, invested, count) {
     $('monthSub').textContent = settings.budget > 0 ? '' : 'Set a monthly budget in Settings to see what’s left';
     headline = fmt(spent) + ' spent';
   }
-  const bank = bankBalance();
-  $('top').classList.toggle('has-bank', bank !== null);
-  if (bank !== null) {
-    $('heroLabel').innerHTML = `Bank balance <span class="upd">Update</span>`;
-    $('monthTotal').textContent = fmt(bank);
-    $('monthSub').textContent = budget > 0
-      ? (spent <= budget ? `${fmt(round2(budget - spent))} left of your ${fmt(budget)} budget` : `${fmt(round2(spent - budget))} over your ${fmt(budget)} budget`)
-      : `Spent ${fmt(spent)} ${isYear() ? 'this year' : 'this month'}`;
-    headline = `${fmt(bank)} in bank`;
-  }
   const tiles = [];
   const safe = safeToSpend(spent, earned);
   if (safe) tiles.push(safe.over ? ['Safe per day', fmt(0)] : ['Safe per day', fmt(Math.floor(safe.perDay))]);
   if (earned) tiles.push(['Income', fmt(earned)], ['Saved', Math.round((earned - spent) / earned * 100) + '%']);
   else if (invested) tiles.push(['To savings', fmt(invested)]);
   if (safe && tiles.length < 3) tiles.push(['Days left', String(safe.daysLeft)]);
-  if (tiles.length < 3 && (budget > 0 || bank !== null)) tiles.push(['Spent', fmt(spent)]);
+  if (tiles.length < 3 && budget > 0) tiles.push(['Spent', fmt(spent)]);
   if (tiles.length < 3) tiles.push(['Entries', String(count)]);
   $('heroTiles').innerHTML = tiles.slice(0, 3).map(([k, v]) => `<div class="htile"><span>${k}</span><b>${v}</b></div>`).join('');
   $('miniText').textContent = `${periodLabel()} · ${headline}`;
 }
 
-// ---------- bank balance ----------
-// The person enters what's in their bank once; after that every entry moves it the way it moves their real account.
-function bankDelta(e) {
-  const b = settings.bank, m = e.method;
-  if (e.type === 'income') return m === 'Cash' ? 0 : e.amount;
-  if (e.type === 'expense') return m === 'Cash' || (m === 'Card' && b.card !== 'debit') ? 0 : -e.amount;
-  if (e.type === 'saving') return m === 'Cash' ? 0 : -e.amount;
-  if (e.type === 'transfer') return /between my accounts/i.test(e.category) ? 0 : -e.amount;
-  return 0;
-}
-const afterBankSet = e => e.date > settings.bank.asOf || (e.date === settings.bank.asOf && (e.created || 0) > settings.bank.setAt);
-function bankBalance() {
-  if (!settings.bank) return null;
-  return round2(entries.reduce((s, e) => s + (afterBankSet(e) ? bankDelta(e) : 0), settings.bank.amount));
-}
-let bankCard = 'credit';
-function openBank(welcome) {
-  const bal = bankBalance();
-  bankCard = settings.bank ? settings.bank.card || 'credit' : 'credit';
-  $('bankTitle').textContent = welcome ? 'Welcome! What’s in your bank?' : settings.bank ? 'Update bank balance' : 'Bank balance';
-  $('bankAmount').value = '';
-  $('bankAsOf').value = today(); $('bankAsOf').max = today();
-  $('bankAmount').placeholder = bal !== null ? String(bal) : '0';
-  $('bankRemove').hidden = !settings.bank;
-  $('bankSkip').hidden = !!settings.bank;
-  $('bankIntro').textContent = settings.bank
-    ? 'Check your bank app and enter the real balance. If it differs from the app, an entry may be missing; saving sets the app to match your bank.'
-    : 'Open your bank app and enter what’s in your account right now. From then on the app adds your income and takes out what you spend, so this matches your bank.';
-  renderBankForm();
-  $('bankDialog').showModal();
-  setTimeout(() => $('bankAmount').focus(), 50);
-}
-function renderBankForm() {
-  [...$('bankCardSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.card === bankCard));
-  const bal = bankBalance();
-  const v = parseFloat($('bankAmount').value);
-  renderBankMath(isFinite(v));
-  if (bal === null) { $('bankDiff').innerHTML = ''; return; }
-  if (!isFinite(v)) { $('bankDiff').innerHTML = `The app has <b>${fmt(bal)}</b> since you set it on ${esc(dayLabel(settings.bank.asOf, true))}. Leave the amount empty to keep it.`; return; }
-  const d = round2(v - bal);
-  $('bankDiff').innerHTML = d === 0 ? '<span class="good">Matches the app exactly.</span>'
-    : `Your bank has <b>${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'}</b> than the app expected. ${d < 0 ? 'Maybe a payment wasn’t added.' : 'Maybe some income or a refund wasn’t added.'} Saving sets the app to your bank’s figure.`;
-}
-function renderBankMath(typing) {
-  const b = settings.bank;
-  $('bankMath').hidden = !b || typing;
-  if (!b || typing) return;
-  let inc = 0, out = 0, sav = 0, tr = 0, cash = 0, cc = 0;
-  entries.forEach(e => {
-    if (!afterBankSet(e)) return;
-    const d = bankDelta(e);
-    if (d === 0) { if (e.type !== 'transfer') { if (e.method === 'Cash') cash += e.amount; else if (e.method === 'Card') cc += e.amount; } return; }
-    if (e.type === 'income') inc += d; else if (e.type === 'expense') out -= d; else if (e.type === 'saving') sav -= d; else tr -= d;
-  });
-  const row = (l, v, sign = '') => `<div class="bm-row"><span>${l}</span><b>${sign}${fmt(v)}</b></div>`;
-  const skipped = [cash && `${fmt(cash)} in cash`, cc && `${fmt(cc)} on credit card`].filter(Boolean);
-  $('bankMath').innerHTML = row(`Balance at start of ${esc(dayLabel(b.asOf, true))}`, b.amount)
-    + row('Income since then', inc, '+ ') + row('Spent since then', out, '− ')
-    + (sav ? row('Saved or invested', sav, '− ') : '') + (tr ? row('Withdrawals and bills', tr, '− ') : '')
-    + `<div class="bm-row bm-total"><span>In your bank now</span><b>${fmt(bankBalance())}</b></div>`
-    + (skipped.length ? `<p class="hint">Not taken from the bank: ${skipped.join(' and ')}.${cc ? ' Card bills come out when you add them as a Transfer.' : ''}</p>` : '');
-}
-$('bankAmount').addEventListener('input', renderBankForm);
-$('bankCardSeg').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) { bankCard = b.dataset.card; renderBankForm(); } });
-$('bankForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const v = parseFloat($('bankAmount').value);
-  if (!isFinite(v)) {
-    if (!settings.bank) { $('bankAmount').focus(); return; }
-    settings.bank = { ...settings.bank, card: bankCard }; // only the card setting changed
-  } else {
-    const asOf = $('bankAsOf').value && $('bankAsOf').value < today() ? $('bankAsOf').value : today();
-    // today: count entries added from now on. earlier day: count everything dated from that day on.
-    settings.bank = { amount: round2(v), asOf, setAt: asOf === today() ? Date.now() : 0, card: bankCard };
-    settings.bankHistory = [...(settings.bankHistory || []), { amount: round2(v), at: Date.now() }].slice(-24);
-  }
-  settings.bankAsked = true;
-  saveSettings(); $('bankDialog').close(); render();
-  toast('Bank balance saved');
-});
-$('bankRemove').addEventListener('click', () => {
-  const before = settings.bank;
-  settings.bank = null; saveSettings(); $('bankDialog').close(); render();
-  toast('Stopped tracking bank balance', 'Undo', () => { settings.bank = before; saveSettings(); render(); });
-});
-$('bankSkip').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); $('bankDialog').close(); render(); });
-$('bankRow').addEventListener('click', () => openBank(false));
-$('bankPromptBtn').addEventListener('click', () => openBank(false));
-$('bankPromptX').addEventListener('click', () => { settings.bankAsked = true; saveSettings(); render(); toast('You can add it any time in Settings → Bank balance'); });
-document.querySelector('.hero-text').addEventListener('click', () => { if (settings.bank) openBank(false); });
+// ---------- salary month ----------
 const isSalary = e => e.type === 'income' && /salary|wage|payroll|stipend|pension/i.test(e.category || '');
 const lateInMonth = iso => +iso.slice(8, 10) >= 20;
 const monthEndSalaries = () => entries.filter(e => isSalary(e) && e.forMonth === undefined && lateInMonth(e.date));
@@ -485,12 +385,6 @@ $('salaryForm').addEventListener('submit', () => {
 $('salaryRow').addEventListener('click', openSalary);
 $('salaryPromptBtn').addEventListener('click', openSalary);
 $('salaryPromptX').addEventListener('click', () => { settings.salaryAsked = true; saveSettings(); render(); toast('Kept as is. Change it any time in Settings → Salary month.'); });
-function renderBankPrompt() {
-  $('bankPrompt').hidden = !!settings.bank || !!settings.bankAsked || !entries.length;
-  const bal = bankBalance();
-  $('sv-bank').textContent = bal === null ? 'Not set · keep the app in step with your bank' : `${fmt(bal)} · set ${dayLabel(settings.bank.asOf)}`;
-}
-
 // ---------- home cards ----------
 function renderQuickHome() {
   const box = $('quickHome');
@@ -1802,14 +1696,8 @@ async function restoreJSON(text) {
     nwHistory: { ...(s.nwHistory || {}), ...settings.nwHistory },
     tax: s.tax && s.tax.on && !(settings.tax || {}).on ? s.tax : settings.tax,
     hiddenTips: { ...(s.hiddenTips || {}), ...(settings.hiddenTips || {}) },
-    bankAsked: settings.bankAsked || s.bankAsked,
     salaryAsked: settings.salaryAsked || s.salaryAsked,
   };
-  // A balance already set on this phone wins; otherwise bring back the one in the backup.
-  if (!settings.bank && s.bank && Number.isFinite(s.bank.amount) && /^\d{4}-\d{2}-\d{2}$/.test(s.bank.asOf)) {
-    settings.bank = s.bank;
-    settings.bankHistory = s.bankHistory || [];
-  }
   // receipt photos (backups from version 2 on)
   let photos = 0;
   for (const [id, url] of Object.entries(data.receipts || {})) {
@@ -2620,7 +2508,6 @@ function renderStorageInfo() {
   const autoAdded = applyRecurring();
   render();
   checkIncoming();
-  if (!entries.length && !settings.bank && !settings.bankAsked) whenUnlocked(() => openBank(true));
   if (autoAdded) toast(`Added ${autoAdded} recurring ${autoAdded === 1 ? 'entry' : 'entries'}`);
   cleanupReceipts().catch(() => {});
 })();
@@ -2882,4 +2769,4 @@ document.querySelectorAll('.amount-line input').forEach(inp => {
   new MutationObserver(() => sizeAmount(inp)).observe(inp, { attributes: true, attributeFilter: ['placeholder'] });
   sizeAmount(inp);
 });
-['dialog', 'bankDialog'].forEach(id => $(id).addEventListener('focusin', () => $(id).querySelectorAll('.amount-line input').forEach(sizeAmount)));
+$('dialog').addEventListener('focusin', () => $('dialog').querySelectorAll('.amount-line input').forEach(sizeAmount));
