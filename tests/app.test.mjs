@@ -93,6 +93,25 @@ app('planning: loan balance and payoff', {}, async page => {
   assert.equal(never, null);
 });
 
+app('planning: the loan form records a loan, with no calculator', {}, async page => {
+  await page.click('#tabbar [data-tab="plan"]'); await page.click('#newLoanBtn');
+  assert.ok(!/prepay|paid off by/i.test(await page.textContent('#loanDialog')));
+  await page.fill('#loanName', 'Car loan'); await page.fill('#loanBalance', '100000');
+  await page.fill('#loanRate', '12'); await page.fill('#loanEmi', '5000');
+  await page.click('#loanForm [type="submit"]'); await saved(page);
+  assert.match(await page.textContent('#loans'), /Car loan\s*₹1,00,000 left/);
+  assert.match(await page.textContent('#networth'), /You owe\s*₹1,00,000/);
+});
+
+app('planning: old 80C data is ignored, and its entries stay', { now: '2027-02-15T10:00:00', seed: { settings: { tax: { on: true, other: { 2026: 20000 } } },
+  entries: [entry('a', '2026-12-10', 'saving', 5000, { category: 'PPF / EPF' })] } }, async page => {
+  for (const t of ['home', 'activity', 'insights', 'plan', 'settings']) {
+    await page.evaluate(t => setTab(t), t);
+    assert.ok(!/80C|tax saving/i.test(await page.evaluate(() => document.body.innerText)), t);
+  }
+  assert.deepEqual(await page.evaluate(() => entries.map(e => [e.category, e.amount])), [['PPF / EPF', 5000]]);
+});
+
 app('sms: a link opens a draft, and the same SMS is not added twice', { hash: '#sms=' + encodeURIComponent('Rs.250 debited from A/c XX1234 on 14-12-26 to VPA swiggy@okaxis UPI') }, async page => {
   assert.equal(await page.evaluate(() => entries.length), 0);
   assert.equal(await page.textContent('#formTitle'), 'Review from SMS');
