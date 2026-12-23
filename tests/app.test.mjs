@@ -86,21 +86,39 @@ app('planning: safe to spend uses the budget, else 80% of income', { seed: { set
   assert.equal(await safe(0, 0), null);
 });
 
-app('planning: loan balance and payoff', {}, async page => {
-  const [zero, one, never] = await page.evaluate(() => [payoff(12000, 0, 1000), balanceAfter(100000, 12, 5000, 1), payoff(100000, 12, 900)]);
-  assert.deepEqual(zero, { months: 12, interest: 0 });
-  assert.equal(Math.round(one), 96000);
-  assert.equal(never, null);
+app('planning: Plan shows goals, repeats and yearly expenses only', {}, async page => {
+  await page.click('#tabbar [data-tab="plan"]');
+  assert.deepEqual(await page.locator('[data-view="plan"] h3').allTextContents(), ['Savings goals', 'Repeating', 'Yearly expenses']);
 });
 
-app('planning: the loan form records a loan, with no calculator', {}, async page => {
-  await page.click('#tabbar [data-tab="plan"]'); await page.click('#newLoanBtn');
-  assert.ok(!/prepay|paid off by/i.test(await page.textContent('#loanDialog')));
-  await page.fill('#loanName', 'Car loan'); await page.fill('#loanBalance', '100000');
-  await page.fill('#loanRate', '12'); await page.fill('#loanEmi', '5000');
-  await page.click('#loanForm [type="submit"]'); await saved(page);
-  assert.match(await page.textContent('#loans'), /Car loan\s*₹1,00,000 left/);
-  assert.match(await page.textContent('#networth'), /You owe\s*₹1,00,000/);
+const oldMoney = {
+  loans: [{ id: 'l', name: 'Car loan', icon: '🚗', original: 100000, balance: 100000, rate: 12, emi: 5000, asOf: '2026-12' }],
+  assets: [{ id: 'f', name: 'My FD', kind: 'FD / RD', value: 50000, updated: 0 }], nwHistory: { '2026-11': -45000 },
+};
+app('backup: old loans and assets are kept and backed up, but never shown', { seed: { settings: oldMoney,
+  entries: [entry('e', '2026-12-05', 'expense', 5000, { category: 'EMI', note: 'Car EMI' })] } }, async page => {
+  for (const t of ['home', 'activity', 'insights', 'plan', 'settings']) {
+    await page.evaluate(t => setTab(t), t);
+    assert.ok(!/net worth|car loan|my fd|loans/i.test(await page.evaluate(() => document.body.innerText)), t);
+  }
+  await addEntry(page, { amount: 10, method: 'UPI' });
+  await page.evaluate(() => saveSettings()); await saved(page); await page.reload(); await ready(page);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => fullBackup())]);
+  const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+  assert.ok(data.entries.some(e => e.id === 'e' && e.amount === 5000));
+  for (const k of Object.keys(oldMoney)) assert.deepEqual(data.settings[k], oldMoney[k], k);
+});
+
+app('insights: only the main cards, for a month and a year', { seed: {
+  settings: { categories: [{ name: 'Food', icon: '🍔', budget: 2000 }, { name: 'Shopping', icon: '🛍️' }] },
+  entries: [entry('s', '2026-12-01', 'income', 60000, { category: 'Salary' }), entry('i', '2026-12-05', 'saving', 8000, { category: 'SIP / Mutual fund' }),
+    entry('a', '2026-12-08', 'expense', 900, { category: 'Food', method: 'UPI', note: 'Cafe' }), entry('b', '2026-12-09', 'expense', 700, { category: 'Shopping', method: 'UPI', note: 'Store' })] } }, async page => {
+  await page.click('#tabbar [data-tab="insights"]');
+  const cards = () => page.locator('#summary h3').allTextContents();
+  assert.deepEqual(await cards(), ['Spending pace', 'Where it went', 'Last 6 months', 'Category limits', 'Savings', 'Savings rate, last 6 months']);
+  await page.click('#periodSeg [data-period="year"]');
+  assert.deepEqual(await cards(), ['Month by month', 'Where it went', 'Savings']);
+  assert.ok(await page.isVisible('#reportBtn'));
 });
 
 app('planning: old 80C data is ignored, and its entries stay', { now: '2027-02-15T10:00:00', seed: { settings: { tax: { on: true, other: { 2026: 20000 } } },

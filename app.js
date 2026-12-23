@@ -287,8 +287,6 @@ function render() {
   renderGoals();
   renderRecPlan();
   renderAnnual();
-  renderLoans();
-  renderNetWorth();
   renderList(monthItems);
   renderStorageInfo();
   renderBackupNag();
@@ -551,19 +549,11 @@ function renderSummary(expenses, spent, money) {
   else html += paceCard(expenses, spent, days, daysSoFar);
   html += donutCard(expenses, spent);
   if (!isYear()) html += card('Last 6 months', settings.budget > 0 ? 'Spent each month against your budget' : 'Spent each month', trendChart());
-  const plan = moneyPlan(expenses, spent, money);
-  if (plan) html += `<section class="card">${plan}</section>`;
-  html += weekdayCard();
-  html += placesCard(expenses);
-  if (!isYear()) { const ins = insights(expenses, spent, days, daysSoFar); if (ins) html += `<section class="card">${ins}</section>`; }
   if (!isYear() && settings.categories.some(c => c.budget > 0)) {
     const byCat = {};
     expenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + e.amount; });
     html += card('Category limits', 'Tap a category to see its entries', categoryRows(byCat, spent));
   }
-  const byMethod = {};
-  expenses.forEach(e => { const m = e.method || 'Not set'; byMethod[m] = (byMethod[m] || 0) + e.amount; });
-  if (Object.keys(byMethod).some(m => m !== 'Not set')) html += card('How you paid', '', barRows(byMethod, spent, m => esc(m)));
   { const sb = savingsBody(), st = isYear() ? '' : savingsTrend(); if (sb || st) html += `<section class="card">${sb}${st ? (sb ? '<div style="height:14px"></div>' : '') + st : ''}</section>`; }
   html += `<button type="button" class="secondary report-btn" id="reportBtn">Print or save ${isYear() ? 'year' : 'month'} report as PDF</button>`;
   summary.innerHTML = html;
@@ -621,38 +611,6 @@ function donutCard(expenses, spent) {
   return card('Where it went', 'By category · tap one to see its entries', `<div class="donut-wrap">${svg}<div class="legend1">${legend}</div></div>`);
 }
 
-function weekdayCard() {
-  const sums = new Array(7).fill(0);
-  const from = daysAgo(83), to = today();
-  let any = false;
-  entries.forEach(e => { if (e.type === 'expense' && e.date >= from && e.date <= to) { const [y, m, d] = e.date.split('-').map(Number); sums[(new Date(y, m - 1, d).getDay() + 6) % 7] += e.amount; any = true; } });
-  if (!any) return '';
-  const avg = sums.map(v => v / 12);
-  const max = Math.max(...avg, 1);
-  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const wkd = (avg[0] + avg[1] + avg[2] + avg[3] + avg[4]) / 5, wke = (avg[5] + avg[6]) / 2;
-  const sub = wkd && wke > wkd * 1.3 ? `Average per day, last 12 weeks. Weekends cost about ${(wke / wkd).toFixed(1)}× more.` : 'Average per day, last 12 weeks';
-  return card('By day of week', sub, `<div class="hbars">${avg.map((v, i) =>
-    `<div class="hb" title="${names[i]}: ${fmt(Math.round(v))} on average"><span>${names[i]}</span><div><i class="${i >= 5 ? 'b-now' : 'b-muted'}" style="width:${(v / max * 100).toFixed(1)}%"></i></div><b>${fmt(Math.round(v))}</b></div>`).join('')}</div>`);
-}
-
-function placesCard(expenses) {
-  const by = new Map();
-  expenses.forEach(e => {
-    const m = merchantOf(e);
-    if (!m || m.length < 2) return;
-    const x = by.get(m) || { n: 0, v: 0, cats: {} };
-    x.n++; x.v += e.amount; x.cats[e.category] = (x.cats[e.category] || 0) + 1;
-    by.set(m, x);
-  });
-  const top = [...by.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5);
-  if (top.length < 2) return '';
-  return card('Top places', 'From your notes · tap to see entries', `<div class="places">${top.map(([m, x]) => {
-    const cat = Object.entries(x.cats).sort((a, b) => b[1] - a[1])[0][0];
-    return `<button type="button" class="place" data-q="${esc(m)}">${tile(cat, 'expense')}<span class="info"><span class="cat">${esc(titleCase(m))}</span><span class="meta">${x.n} ${x.n === 1 ? 'time' : 'times'} · ${esc(cat)}</span></span><b>${fmt(Math.round(x.v))}</b></button>`;
-  }).join('')}</div>`);
-}
-
 function catBudget(name) {
   if (isYear()) return 0;
   const c = settings.categories.find(c => c.name === name);
@@ -669,14 +627,6 @@ function categoryRows(byCat, total) {
       ? `<small class="lim">${amt > lim ? 'over by ' + fmt(round2(amt - lim)) : 'of ' + fmt(lim)}</small>`
       : `<small style="color:var(--muted)">${pct}%</small>`;
     return `<div class="cat-row tap${state}" data-filter="${esc(c)}"><span>${iconFor(c, 'expense')} ${esc(c)} ${sub}</span>
-      <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
-  }).join('');
-}
-
-function barRows(map, total, label) {
-  return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([k, amt]) => {
-    const pct = total ? Math.round(amt / total * 100) : 0;
-    return `<div class="cat-row"><span>${label(k)} <small style="color:var(--muted)">${pct}%</small></span>
       <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
   }).join('');
 }
@@ -722,8 +672,6 @@ function trendChart() {
 let catFilter = '';
 $('summary').addEventListener('click', e => {
   if (e.target.closest('#reportBtn')) { printReport(); return; }
-  const pl = e.target.closest('[data-q]');
-  if (pl) { catFilter = ''; $('search').value = pl.dataset.q; setTab('activity'); render(); return; }
   const lg = e.target.closest('.lg');
   if (lg && lg.disabled) return;
   const col = e.target.closest('[data-month]');
@@ -1732,33 +1680,6 @@ $('nagClose').addEventListener('click', () => {
 });
 
 // ---------- personal finance ----------
-// 50/30/20: needs vs wants vs savings, as a share of income.
-function moneyPlan(expenses, spent, { earned }) {
-  let needs = 0, wants = 0;
-  expenses.forEach(e => { if (kindOf(e.category) === 'need') needs += e.amount; else wants += e.amount; });
-  const row = (label, cls, amt, pct, aim, ok) => `<div class="plan-row"><div class="ptop"><span>${label} <strong>${fmt(round2(amt))}</strong></span>
-      <span class="aim ${ok ? 'good' : 'bad'}">${pct}% · aim ${aim}</span></div>
-    <div class="plan-bar"><span class="${cls}" style="width:${Math.max(0, Math.min(100, pct))}%"></span></div></div>`;
-  let html = '<h3>Needs, wants and savings</h3><p class="card-sub">The 50/30/20 rule, as a share of income</p>';
-  if (!earned) {
-    const total = needs + wants;
-    if (!total) return '';
-    const np = Math.round(needs / total * 100);
-    return html + `<p class="hint small" style="margin:0 0 6px">Add your income (+ → Income) to see your savings rate. Spending split:</p>
-      ${row('Needs', 'k-need', needs, np, '—', true)}${row('Wants', 'k-want', wants, 100 - np, '—', true)}`;
-  }
-  const saved = earned - spent;
-  const np = Math.round(needs / earned * 100), wp = Math.round(wants / earned * 100), sp = Math.round(saved / earned * 100);
-  html += row('Needs', 'k-need', needs, np, '≤ 50%', np <= 50);
-  html += row('Wants', 'k-want', wants, wp, '≤ 30%', wp <= 30);
-  html += row('Savings', 'k-save', saved, sp, '≥ 20%', sp >= 20);
-  const tips = [];
-  if (sp < 20 && wp > 30) tips.push(`Cutting wants by ${fmt(round2(Math.min(wants - earned * 0.3, earned * 0.2 - saved)))} would get savings to 20%.`);
-  else if (sp < 20) tips.push(`Saving ${fmt(round2(earned * 0.2 - saved))} more would reach 20%.`);
-  else tips.push('Nice, you are saving at least 20% of your income.');
-  return html + `<p class="hint small">${tips.join(' ')} Need/Want for each category can be changed in Settings → Categories.</p>`;
-}
-
 function savingsRate(key) {
   let inc = 0, exp = 0;
   entries.forEach(e => { if (!inKey(e, key)) return; if (e.type === 'income') inc += e.amount; else if (e.type === 'expense') exp += e.amount; });
@@ -1792,69 +1713,6 @@ function safeTile(spent, earned) {
   if (!s) return '';
   return `<div class="stat" title="${s.basis}"><div class="k">Safe to spend/day</div>
     <div class="v" style="${s.over ? 'color:var(--danger)' : ''}">${fmt(Math.floor(s.perDay))}</div></div>`;
-}
-
-// ---------- insights ----------
-function monthTotals(key) {
-  const t = {};
-  entries.forEach(e => { if (e.type === 'expense' && e.date.startsWith(key)) t[e.category] = (t[e.category] || 0) + e.amount; });
-  return t;
-}
-function insights(expenses, spent, days, daysSoFar) {
-  const out = [];
-  const cur = isCurrentMonth();
-  // usual = average of the 3 months before the viewed month that have spending
-  const prev = [];
-  for (let i = 1; i <= 3; i++) {
-    const d = new Date(viewYear, viewMonth - i, 1);
-    const t = monthTotals(monthKey(d.getFullYear(), d.getMonth()));
-    if (Object.keys(t).length) prev.push(t);
-  }
-  const thisMonth = monthTotals(monthKey(viewYear, viewMonth));
-  if (prev.length) {
-    const avg = {};
-    prev.forEach(t => Object.entries(t).forEach(([c, v]) => { avg[c] = (avg[c] || 0) + v / prev.length; }));
-    const changes = Object.entries(thisMonth).map(([c, v]) => ({ c, v, a: avg[c] || 0 }))
-      .filter(x => x.a >= 300 && x.v > x.a * 1.2)
-      .sort((x, y) => (y.v - y.a) - (x.v - x.a)).slice(0, 2);
-    changes.forEach(x => out.push(`📈 <b>${esc(x.c)}</b> is ${fmt(round2(x.v))}${cur ? ' so far' : ''}, ${Math.round((x.v / x.a - 1) * 100)}% above your usual ${fmt(Math.round(x.a))}.`));
-    if (!cur) {
-      const drops = Object.entries(avg).filter(([c, a]) => a >= 500 && (thisMonth[c] || 0) < a * 0.7)
-        .sort((x, y) => (y[1] - (thisMonth[y[0]] || 0)) - (x[1] - (thisMonth[x[0]] || 0))).slice(0, 1);
-      drops.forEach(([c, a]) => out.push(`📉 <b>${esc(c)}</b> was ${fmt(round2(thisMonth[c] || 0))}, well below your usual ${fmt(Math.round(a))}. Nice.`));
-    }
-    // pace vs usual total
-    const usualTotal = prev.reduce((s, t) => s + Object.values(t).reduce((a, b) => a + b, 0), 0) / prev.length;
-    if (cur && daysSoFar >= 5 && usualTotal > 0) {
-      const projected = spent / daysSoFar * days;
-      const diff = projected - usualTotal;
-      if (Math.abs(diff) > usualTotal * 0.1) out.push(diff > 0
-        ? `⏩ At this pace you'll spend about ${fmt(Math.round(projected))} this month, ${fmt(Math.round(diff))} more than usual.`
-        : `✅ At this pace you'll spend about ${fmt(Math.round(projected))} this month, ${fmt(Math.round(-diff))} less than usual.`);
-    }
-  }
-  // recurring commitments
-  const rules = settings.recurring.filter(r => r.type === 'expense');
-  if (rules.length) {
-    const perMonth = rules.reduce((s, r) => s + r.amount * ({ daily: 30.4, weekly: 4.35 }[r.freq] || 1), 0);
-    out.push(`🔁 Repeating expenses cost about <b>${fmt(Math.round(perMonth))}/month</b> (${rules.length} ${rules.length === 1 ? 'item' : 'items'}). Worth reviewing now and then.`);
-  }
-  // upcoming yearly expense
-  if (cur && settings.annual.length) {
-    const next = settings.annual.filter(a => monthsAway(a.month) <= 1).sort((a, b) => monthsAway(a.month) - monthsAway(b.month))[0];
-    if (next) out.push(`📅 <b>${esc(next.name)}</b> (${fmt(next.amount)}) is due ${monthsAway(next.month) === 0 ? 'this month' : 'next month'}. Make sure the money is set aside.`);
-  }
-  // biggest expense
-  const oneOff = expenses.filter(e => !e.recurringId && !/rent|emi/i.test(e.note || ''));
-  if (oneOff.length >= 3) {
-    const big = oneOff.reduce((m, e) => e.amount > m.amount ? e : m);
-    if (big.amount >= spent * 0.25) out.push(`💸 Biggest expense: <b>${esc(big.note || big.category)}</b> at ${fmt(big.amount)} (${Math.round(big.amount / spent * 100)}% of the month).`);
-  }
-  // budget status
-  const s = safeToSpend(spent, 0);
-  if (s && s.over) out.push(`⚠️ You're over this month's budget. Try to keep spending to essentials for the rest of the month (${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'}).`);
-  if (!out.length) return '';
-  return `<h3>Worth knowing</h3><ul class="insights">${out.map(t => `<li>${t}</li>`).join('')}</ul>`;
 }
 
 // ---------- save more (savings coach) ----------
@@ -2096,195 +1954,6 @@ $('annualDelete').addEventListener('click', () => {
   saveSettings();
   $('annualDialog').close();
   render();
-});
-
-// ---------- loans & EMIs ----------
-const thisMonthKey = () => monthKey(new Date().getFullYear(), new Date().getMonth());
-function monthsBetween(fromYM, toYM) {
-  const [a, b] = fromYM.split('-').map(Number), [c, d] = toYM.split('-').map(Number);
-  return (c - a) * 12 + (d - b);
-}
-// Balance after k monthly EMIs (standard reducing-balance loan).
-function balanceAfter(B, ratePct, emi, k) {
-  const r = ratePct / 1200;
-  if (k <= 0) return B;
-  if (r === 0) return Math.max(0, B - emi * k);
-  const g = Math.pow(1 + r, k);
-  return Math.max(0, B * g - emi * (g - 1) / r);
-}
-// Months to pay off and total interest from here. null if the EMI doesn't cover interest.
-function payoff(B, ratePct, emi) {
-  if (B <= 0) return { months: 0, interest: 0 };
-  const r = ratePct / 1200;
-  if (r === 0) { const m = Math.ceil(B / emi); return { months: m, interest: 0 }; }
-  if (emi <= B * r) return null;
-  const m = Math.ceil(-Math.log(1 - r * B / emi) / Math.log(1 + r));
-  // exact interest: simulate (bounded by m <= ~600)
-  let bal = B, interest = 0;
-  for (let i = 0; i < m && bal > 0; i++) { const int = bal * r; interest += int; bal = bal + int - emi; }
-  return { months: m, interest: Math.max(0, interest) };
-}
-const loanBalance = l => round2(balanceAfter(l.balance, l.rate, l.emi, monthsBetween(l.asOf, thisMonthKey())));
-const monthLabel = n => { const d = new Date(); d.setMonth(d.getMonth() + n); return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }); };
-const yrsMos = m => { const y = Math.floor(m / 12), mo = m % 12; return [y ? `${y} yr${y > 1 ? 's' : ''}` : '', mo ? `${mo} mo` : ''].filter(Boolean).join(' ') || '0 mo'; };
-function avgMonthlyIncome() {
-  const now = new Date(), totals = [];
-  for (let i = 0; i <= 3; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = monthKey(d.getFullYear(), d.getMonth());
-    const t = entries.filter(e => e.type === 'income' && inKey(e, key)).reduce((s, e) => s + e.amount, 0);
-    if (t) totals.push(t);
-  }
-  return totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
-}
-function renderLoans() {
-  const loans = settings.loans;
-  let html = `<div class="goals-head"><h3>Loans & EMIs</h3><button type="button" id="newLoanBtn">+ Add</button></div>`;
-  if (!loans.length) {
-    html += `<p class="hint small empty-line">See what is left on each loan and when it ends.</p>`;
-    $('loans').innerHTML = html; return;
-  }
-  let totalEmi = 0, totalBal = 0;
-  loans.forEach(l => {
-    const bal = loanBalance(l);
-    const p = payoff(bal, l.rate, l.emi);
-    if (bal > 0) totalEmi += l.emi;
-    totalBal += bal;
-    const pct = l.original > 0 ? Math.min(100, Math.round((1 - bal / l.original) * 100)) : 0;
-    const sub = bal <= 0 ? '🎉 Paid off'
-      : !p ? '⚠️ EMI is less than the monthly interest; the loan will never close'
-      : `${l.rate}% · EMI ${fmt(l.emi)} · done by ${monthLabel(p.months)} (${yrsMos(p.months)}) · interest left ~${fmt(Math.round(p.interest))}`;
-    html += `<button type="button" class="goal loan${bal <= 0 ? ' done' : ''}" data-loan="${l.id}">
-      <div class="g-top"><span>${l.icon || '🏦'} ${esc(l.name)}</span><span>${fmt(bal)} <small style="color:var(--muted);font-weight:400">left</small></span></div>
-      <div class="bar"><span style="width:${pct}%"></span></div><div class="g-sub">${pct}% repaid · ${sub}</div></button>`;
-  });
-  const inc = avgMonthlyIncome();
-  if (inc > 0 && totalEmi > 0) {
-    const ratio = Math.round(totalEmi / inc * 100);
-    html += ratio > 40
-      ? `<div class="warnbox">EMIs take <b>${ratio}%</b> of your income (${fmt(totalEmi)} of ${fmt(Math.round(inc))}). Above 40% is risky; avoid new loans and consider prepaying the highest-interest one first.</div>`
-      : `<div class="okbox">EMIs take <b>${ratio}%</b> of your income (${fmt(totalEmi)}/month). Under 40% is considered healthy.</div>`;
-  }
-  $('loans').innerHTML = html;
-}
-let editingLoan = null;
-function openLoan(l) {
-  editingLoan = l ? l.id : null;
-  $('loanTitle').textContent = l ? 'Edit loan' : 'Add loan';
-  $('loanName').value = l ? l.name : '';
-  $('loanIcon').value = l ? (l.icon || '') : '';
-  $('loanBalance').value = l ? loanBalance(l) : '';
-  $('loanRate').value = l ? l.rate : '';
-  $('loanEmi').value = l ? l.emi : '';
-  $('loanDelete').hidden = !l;
-  $('loanDialog').showModal();
-}
-$('loans').addEventListener('click', e => {
-  if (e.target.closest('#newLoanBtn')) { openLoan(null); return; }
-  const b = e.target.closest('[data-loan]');
-  if (b) openLoan(settings.loans.find(l => l.id === b.dataset.loan));
-});
-$('loanCancel').addEventListener('click', () => $('loanDialog').close());
-$('loanForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const name = $('loanName').value.trim();
-  const balance = round2(parseFloat($('loanBalance').value)), rate = parseFloat($('loanRate').value), emi = round2(parseFloat($('loanEmi').value));
-  if (!name || !(balance > 0) || !(rate >= 0) || !(emi > 0)) return;
-  const data = { name, icon: $('loanIcon').value.trim() || '🏦', balance, rate, emi, asOf: thisMonthKey() };
-  settings.loans = editingLoan
-    ? settings.loans.map(l => l.id === editingLoan ? { ...l, ...data, original: Math.max(l.original || 0, balance) } : l)
-    : [...settings.loans, { id: newId(), original: balance, ...data }];
-  saveSettings();
-  $('loanDialog').close();
-  render();
-  toast(editingLoan ? 'Loan updated' : 'Loan added. Tip: add the EMI as a monthly repeat under Bills.');
-});
-$('loanDelete').addEventListener('click', () => {
-  settings.loans = settings.loans.filter(l => l.id !== editingLoan);
-  saveSettings(); $('loanDialog').close(); render();
-});
-
-// ---------- net worth ----------
-const ASSET_KINDS = [
-  { name: 'Bank / cash', icon: '🏦' }, { name: 'FD / RD', icon: '📄' }, { name: 'Mutual funds / stocks', icon: '📈' },
-  { name: 'PPF / EPF / NPS', icon: '🏛️' }, { name: 'Gold', icon: '🪙' }, { name: 'Property', icon: '🏠' }, { name: 'Other', icon: '💼' },
-];
-$('assetKind').innerHTML = ASSET_KINDS.map(k => `<option>${k.name}</option>`).join('');
-const assetIcon = kind => (ASSET_KINDS.find(k => k.name === kind) || ASSET_KINDS.at(-1)).icon;
-function netWorthNow() {
-  const assets = settings.assets.reduce((s, a) => s + a.value, 0);
-  const debts = settings.loans.reduce((s, l) => s + loanBalance(l), 0);
-  return { assets: round2(assets), debts: round2(debts), net: round2(assets - debts) };
-}
-function renderNetWorth() {
-  const box = $('networth');
-  const { assets, debts, net } = netWorthNow();
-  let html = `<div class="goals-head"><h3>Net worth</h3><button type="button" id="newAssetBtn">+ Asset</button></div>`;
-  if (!settings.assets.length && !settings.loans.length) {
-    html += `<p class="hint small empty-line">Track what you own and owe, and watch it grow.</p>`;
-    box.innerHTML = html; return;
-  }
-  // keep one snapshot per month (latest value wins)
-  const key = thisMonthKey();
-  if (settings.nwHistory[key] !== net) { settings.nwHistory = { ...settings.nwHistory, [key]: net }; saveSettings(); }
-  const months = Object.keys(settings.nwHistory).sort();
-  const prevKey = months.filter(m => m < key).pop();
-  let change = '';
-  if (prevKey) {
-    const d = net - settings.nwHistory[prevKey];
-    change = `<div class="nw-change ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${fmt(Math.abs(round2(d)))} since ${new Date(prevKey + '-01').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div>`;
-  }
-  html += `<div class="nw-big${net < 0 ? ' neg' : ''}">${fmt(net)}</div>${change}
-    <div class="stats" style="margin-top:10px"><div class="stat"><div class="k">You own</div><div class="v">${fmt(assets)}</div></div>
-    <div class="stat"><div class="k">You owe</div><div class="v">${fmt(debts)}</div></div></div>`;
-  const last6 = months.slice(-6);
-  if (last6.length >= 2) {
-    const vals = last6.map(m => settings.nwHistory[m]);
-    const max = Math.max(...vals.map(Math.abs), 1);
-    html += `<div class="trend" style="height:80px">${last6.map(m => {
-      const v = settings.nwHistory[m];
-      return `<div class="col${m === key ? ' cur' : ''}"><div class="colbar" style="height:${(Math.abs(v) / max * 75).toFixed(1)}%;${v < 0 ? 'background:var(--danger)' : ''}"></div>
-        <span class="lbl">${new Date(m + '-01').toLocaleDateString('en-IN', { month: 'short' })}</span></div>`;
-    }).join('')}</div>`;
-  }
-  if (settings.assets.length) {
-    html += `<div class="nw-sub"><span>Assets</span><span>tap to update</span></div>`;
-    [...settings.assets].sort((a, b) => b.value - a.value).forEach(a => {
-      html += `<button type="button" class="annual-item" data-asset="${a.id}"><span style="font-size:20px">${assetIcon(a.kind)}</span>
-        <span class="n">${esc(a.name)}<div class="d">${esc(a.kind)} · updated ${new Date(a.updated).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div></span>
-        <strong>${fmt(a.value)}</strong></button>`;
-    });
-  }
-  box.innerHTML = html;
-}
-let editingAsset = null;
-function openAsset(a) {
-  editingAsset = a ? a.id : null;
-  $('assetTitle').textContent = a ? 'Update asset' : 'Add asset';
-  $('assetName').value = a ? a.name : '';
-  $('assetKind').value = a ? a.kind : ASSET_KINDS[0].name;
-  $('assetValue').value = a ? a.value : '';
-  $('assetDelete').hidden = !a;
-  $('assetDialog').showModal();
-  if (a) setTimeout(() => $('assetValue').select(), 50);
-}
-$('networth').addEventListener('click', e => {
-  if (e.target.closest('#newAssetBtn')) { openAsset(null); return; }
-  const b = e.target.closest('[data-asset]');
-  if (b) openAsset(settings.assets.find(a => a.id === b.dataset.asset));
-});
-$('assetCancel').addEventListener('click', () => $('assetDialog').close());
-$('assetForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const name = $('assetName').value.trim(), value = round2(parseFloat($('assetValue').value));
-  if (!name || !(value >= 0)) return;
-  const data = { name, kind: $('assetKind').value, value, updated: Date.now() };
-  settings.assets = editingAsset ? settings.assets.map(a => a.id === editingAsset ? { ...a, ...data } : a) : [...settings.assets, { id: newId(), ...data }];
-  saveSettings(); $('assetDialog').close(); render();
-});
-$('assetDelete').addEventListener('click', () => {
-  settings.assets = settings.assets.filter(a => a.id !== editingAsset);
-  saveSettings(); $('assetDialog').close(); render();
 });
 
 // ---------- goals ----------

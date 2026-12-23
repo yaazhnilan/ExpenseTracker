@@ -41,3 +41,11 @@ test('restore: an old backup without a colour, or with a bank balance or 80C tra
   const { count, settings } = await restoreOn({ settings: { accent: 'teal' } }, old);
   assert.deepEqual([count, settings.accent, settings.budget, settings.bank, settings.tax], [1, 'teal', 5000, undefined, undefined]);
 });
+
+test('restore: loans and assets from an old backup are kept on a new phone', async () => {
+  const loans = [{ id: 'l', name: 'Car loan', balance: 100000, rate: 12, emi: 5000, asOf: '2026-12' }];
+  const assets = [{ id: 'f', name: 'My FD', kind: 'FD / RD', value: 50000, updated: 0 }];
+  const old = Buffer.from(JSON.stringify({ app: 'expense-tracker', version: 2, entries: [entry('e', '2026-12-05', 'expense', 5000)], settings: { loans, assets, nwHistory: { '2026-11': -45000 } } }));
+  const { count, settings } = await restoreOn({}, old);
+  assert.deepEqual([count, settings.loans, settings.assets, settings.nwHistory], [1, loans, assets, { '2026-11': -45000 }]);
+});

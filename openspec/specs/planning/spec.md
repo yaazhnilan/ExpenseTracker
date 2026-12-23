@@ -1,7 +1,7 @@
 # planning Specification
 
 ## Purpose
-Turning entries into guidance: what is safe to spend, how much is being saved, and where loans stand.
+Turning entries into guidance: what is safe to spend, how much is being saved, and what is coming up.
 
 ## Requirements
 
@@ -23,20 +23,9 @@ The savings rate SHALL be income minus expenses, as a share of income. A month w
 - **WHEN** income is ₹50,000, expenses are ₹30,000 and ₹10,000 went to a SIP
 - **THEN** the savings rate is 40%
 
-### Requirement: Loans go down by themselves
-A loan's balance SHALL fall each month by the EMI minus that month's interest. If the EMI does not cover the interest, there is no payoff date.
+### Requirement: Plan shows goals, repeating entries and yearly expenses
+Plan SHALL show savings goals, repeating entries and yearly expenses, and nothing else. It MUST NOT show net worth, assets or loans.
 
-#### Scenario: One EMI
-- **WHEN** a ₹1,00,000 loan at 12% a year has a ₹5,000 EMI and one month passes
-- **THEN** the balance is ₹96,000
-
-#### Scenario: EMI too small
-- **WHEN** the EMI is ₹900 on the same loan
-- **THEN** the app reports that it cannot be paid off
-
-### Requirement: The loan form only records a loan
-The loan form SHALL ask for the name, icon, balance, interest rate and EMI, and nothing else. It MUST NOT offer a prepayment or payoff calculator. A saved loan SHALL still count as money owed in Net worth.
-
-#### Scenario: Add a loan
-- **WHEN** the person adds a ₹1,00,000 loan at 12% a year with a ₹5,000 EMI
-- **THEN** Plan lists it with ₹1,00,000 left, Net worth shows ₹1,00,000 owed, and the form has no calculator
+#### Scenario: Open Plan
+- **WHEN** the person opens Plan
+- **THEN** it shows Savings goals, Repeating and Yearly expenses, and no net worth or loans
