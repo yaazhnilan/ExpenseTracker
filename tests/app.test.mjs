@@ -109,6 +109,14 @@ app('backup: old loans and assets are kept and backed up, but never shown', { se
   for (const k of Object.keys(oldMoney)) assert.deepEqual(data.settings[k], oldMoney[k], k);
 });
 
+app('insights: the Savings card is there and not on Home', { seed: {
+  entries: [entry('s', '2026-12-01', 'income', 60000, { category: 'Salary' }), entry('i', '2026-12-05', 'saving', 8000, { category: 'SIP / Mutual fund' })] } }, async page => {
+  assert.ok(await page.isVisible('#recent'));
+  assert.ok(!(await page.locator('[data-view="home"] h3').allTextContents()).includes('Savings'));
+  await page.click('#tabbar [data-tab="insights"]');
+  assert.match(await page.textContent('#summary'), /Saved this month\s*₹8,000/);
+});
+
 app('insights: only the main cards, for a month and a year', { seed: {
   settings: { categories: [{ name: 'Food', icon: '🍔', budget: 2000 }, { name: 'Shopping', icon: '🛍️' }] },
   entries: [entry('s', '2026-12-01', 'income', 60000, { category: 'Salary' }), entry('i', '2026-12-05', 'saving', 8000, { category: 'SIP / Mutual fund' }),
