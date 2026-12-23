@@ -280,7 +280,6 @@ function render() {
   renderQuickHome();
   renderWeek();
   renderWhere(expenses, spent);
-  renderSavings();
   renderRecent(monthItems);
   renderCoach();
   renderSummary(expenses, spent, { earned, invested, any: monthItems.length > 0 });
@@ -471,11 +470,6 @@ function savingsBody() {
     ${savingsChart(months)}
     <p class="card-sub">Average ${fmt(Math.round(avg))} a month${isYear() ? '' : ' over the months you saved'}</p>
     ${cats.length ? `<div class="sv-cats">${cats.map(([c, v]) => `<span class="sv-chip">${esc(c)} <b>${fmt(round2(v))}</b></span>`).join('')}</div>` : ''}`;
-}
-function renderSavings() {
-  const box = $('savingsCard');
-  const html = savingsBody();
-  box.hidden = !html; box.innerHTML = html;
 }
 function catSplit(expenses, limit) {
   const by = {};

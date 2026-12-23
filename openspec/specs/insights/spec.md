@@ -15,3 +15,10 @@ For a month, Insights SHALL show spent, income, saved and average per day, then 
 #### Scenario: A year with spending
 - **WHEN** the person switches the same data to the year 2026
 - **THEN** Insights shows Month by month, Where it went and Savings, and no other cards
+
+### Requirement: The Savings card is only in Insights
+The Savings card SHALL be shown in Insights and MUST NOT be shown on Home.
+
+#### Scenario: A month with a saving
+- **WHEN** December 2026 has a ₹60,000 salary and an ₹8,000 SIP
+- **THEN** Insights shows ₹8,000 saved this month, and Home has no Savings card
