@@ -4,11 +4,11 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 
 ## Features
 - Add from bank SMS (Android): share an SMS to the app, paste it, or auto-open a draft after every payment with MacroDroid (Settings → Add from bank SMS)
-- Four tabs: Home (month summary), Activity (search and history), Plan (net worth, goals, yearly costs, loans), Settings (budget, categories, backup & export, PIN, theme)
+- Four tabs: Home (month summary), Activity (search and history), Plan (goals, repeating entries, yearly costs), Settings (budget, categories, backup & export, PIN, theme)
 - Add, edit and delete expenses and income (amount, category, payment method, date, note)
 - Monthly total spent, income, and what's left
 - Monthly budget with a progress bar, an 80% heads-up, and an over-budget warning
-- Daily spending chart, plus breakdowns by category and payment method (Cash, UPI, Card)
+- Insights for a month or a year: totals, spending pace, where the money went, the last 6 months, category limits and savings
 - Custom expense categories with your own emoji
 - Search across all months
 - Recurring entries: daily (milk), weekly (gym) or monthly (rent, salary), added automatically on the right day, including missed days
@@ -32,7 +32,6 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 ## Savings & personal finance
 - **Saving** entry type for SIPs, FD/RD, PPF, gold or a goal. It moves money aside and is not counted as spending
 - **Savings rate** in the header (income minus spending, as % of income) and a 6-month savings-rate strip
-- **Money plan (50/30/20)**: needs vs wants vs savings as a share of income, with a tip when you're off target. Mark each category Need or Want in Settings
 - **Savings goals** with target, optional deadline and starting balance; shows progress and how much to save per month. One-tap emergency-fund target = 6 × your average monthly spending
 
 - **Safe to spend per day**: what's left of your budget (or of 80% of income) divided by the days left in the month
@@ -43,13 +42,9 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
   - unusually large one-off purchases, weekend splurges, and your biggest "want" category
   - money left over last month that hasn't been moved to savings yet
   Tap **See entries** to open the matching transactions, or hide a tip you don't need
-- **Insights**: categories above your 3-month usual, spending pace for the month, total of repeating expenses, biggest one-off expense, and over-budget alerts
 
 - **Transfers** (credit card bill, between your accounts, cash withdrawal) are recorded but never counted as spending or income, so card purchases aren't counted twice. The app nudges you if an expense looks like a card bill
 - **Yearly expenses** planner (insurance, school fees, festivals): total per year, how much to set aside each month, how much you should have saved by now, and a heads-up when one is due
-
-- **Loans & EMIs**: outstanding balance (goes down automatically each month), payoff date, interest left, and a warning if EMIs take more than 40% of income
-- **Net worth**: what you own (bank, FDs, mutual funds, PPF/EPF, gold, property) minus loans, with month-on-month change and history
 
 ## Install on your phone
 1. Open the app's GitHub Pages link in Chrome (Android) or Safari (iPhone).

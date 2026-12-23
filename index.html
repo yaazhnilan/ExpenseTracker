@@ -88,11 +88,9 @@
 
     <div class="view" data-view="plan">
       <div class="page-head"><h1 class="page-title">Plan</h1><button type="button" class="nav nav-plain" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
-      <section id="networth" class="card"></section>
       <section id="goals" class="card"></section>
       <section id="recPlan" class="card"></section>
       <section id="annual" class="card"></section>
-      <section id="loans" class="card"></section>
     </div>
 
     <div class="view" data-view="settings">
@@ -164,7 +162,7 @@
         <div id="backupStatus" class="warnbar"></div>
         <div class="card">
           <h3>Full backup</h3>
-          <p class="hint">One file with everything: entries, receipt photos, budgets, goals, loans, categories, recurring and theme. Restore it on any phone.</p>
+          <p class="hint">One file with everything: entries, receipt photos, budgets, goals, categories, recurring and theme. Restore it on any phone.</p>
           <div class="btnrow">
             <button id="backupBtn" type="button" class="primary">Back up now</button>
             <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.csv,text/csv" hidden></label>
@@ -313,52 +311,6 @@
         <div class="sheet-extra"><button type="button" id="deleteBtn" class="danger" hidden>Delete</button><button type="button" id="dupBtn" class="secondary" hidden>Duplicate</button></div>
       </div>
       <div class="sheet-foot"><button type="submit" id="saveBtn" class="primary">Save</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="loanDialog">
-    <form id="loanForm" method="dialog">
-      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="loanTitle">Loan</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
-      <div class="sheet-body">
-      <label>Name
-        <input id="loanName" type="text" maxlength="30" required placeholder="Home loan, Car loan, Personal loan…">
-      </label>
-      <label>Emoji
-        <input id="loanIcon" type="text" maxlength="4" placeholder="🏠">
-      </label>
-      <label>Outstanding balance today (₹)
-        <input id="loanBalance" type="number" inputmode="decimal" min="1" step="1" required>
-      </label>
-      <label>Interest rate (% per year)
-        <input id="loanRate" type="number" inputmode="decimal" min="0" max="60" step="0.01" required>
-      </label>
-      <label>Monthly EMI (₹)
-        <input id="loanEmi" type="number" inputmode="decimal" min="1" step="1" required>
-      </label>
-      <p class="hint small">The balance goes down automatically each month by your EMI. Edit it any time to match your bank statement.</p>
-        <div class="sheet-extra"><button type="button" id="loanDelete" class="danger" hidden>Delete</button></div>
-      </div>
-      <div class="sheet-foot"><button type="button" id="loanCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="assetDialog">
-    <form id="assetForm" method="dialog">
-      <div class="sheet-head"><div class="handle"></div><div class="sheet-title"><h2 id="assetTitle">Asset</h2><button type="button" class="xbtn" data-close aria-label="Close">✕</button></div></div>
-      <div class="sheet-body">
-      <label>Name
-        <input id="assetName" type="text" maxlength="30" required placeholder="SBI savings, HDFC FD, Mutual funds…">
-      </label>
-      <label>Type
-        <select id="assetKind"></select>
-      </label>
-      <label>Current value (₹)
-        <input id="assetValue" type="number" inputmode="decimal" min="0" step="1" required>
-      </label>
-      <p class="hint small">Update values once a month (e.g. from your bank app or MF statement) to track net worth over time.</p>
-        <div class="sheet-extra"><button type="button" id="assetDelete" class="danger" hidden>Delete</button></div>
-      </div>
-      <div class="sheet-foot"><button type="button" id="assetCancel" class="secondary">Cancel</button><button type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
 
