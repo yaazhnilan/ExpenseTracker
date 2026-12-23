@@ -1,14 +1,9 @@
 // The rules in openspec/specs, checked in the real app.
-import test, { before, after } from 'node:test';
+import { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { start, stop, openApp, ready, saved, addEntry, entry } from './helpers.mjs';
+import { start, stop, app, ready, saved, addEntry, entry } from './helpers.mjs';
 before(start); after(stop);
-
-const app = (name, opts, fn) => test(name, async () => {
-  const a = await openApp(opts);
-  try { await fn(a.page, a); assert.deepEqual(a.errors, [], 'errors in the page'); } finally { await a.close(); }
-});
 
 app('entries: an added expense is still there after a reload', {}, async page => {
   await addEntry(page, { amount: 120.5, category: 'Food', method: 'UPI', note: 'Lunch' });

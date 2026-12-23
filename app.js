@@ -153,7 +153,7 @@ function catColor(name, type) {
 // Coloured tile with a line icon (or the category's own emoji for custom categories).
 function tile(name, type, cls = 'icon') {
   const k = iconKey(name, type);
-  return `<span class="${cls}" style="--c:${catColor(name, type)}">${k ? svgIcon(k) : `<b>${iconFor(name, type)}</b>`}</span>`;
+  return `<span class="${cls}" style="--c:${catColor(name, type)}">${k ? svgIcon(k) : `<b>${esc(iconFor(name, type))}</b>`}</span>`;
 }
 
 // ---------- theme & main colour ----------
@@ -620,7 +620,7 @@ function categoryRows(byCat, total) {
     const sub = lim
       ? `<small class="lim">${amt > lim ? 'over by ' + fmt(round2(amt - lim)) : 'of ' + fmt(lim)}</small>`
       : `<small style="color:var(--muted)">${pct}%</small>`;
-    return `<div class="cat-row tap${state}" data-filter="${esc(c)}"><span>${iconFor(c, 'expense')} ${esc(c)} ${sub}</span>
+    return `<div class="cat-row tap${state}" data-filter="${esc(c)}"><span>${esc(iconFor(c, 'expense'))} ${esc(c)} ${sub}</span>
       <strong>${fmt(round2(amt))}</strong><div class="bar"><span style="width:${pct}%"></span></div></div>`;
   }).join('');
 }
@@ -1093,7 +1093,7 @@ $('periodBtn').addEventListener('click', () => { period = isYear() ? 'month' : '
 function renderSettings() {
   $('budgetInput').value = settings.budget > 0 ? settings.budget : '';
   $('catList').innerHTML = settings.categories.map((c, i) =>
-    `<li><button type="button" class="catname" data-edit="${i}">${c.icon} ${esc(c.name)} ✎</button>
+    `<li><button type="button" class="catname" data-edit="${i}">${esc(c.icon)} ${esc(c.name)} ✎</button>
       <button type="button" class="kind ${kindOf(c.name)}" data-kind="${i}">${kindOf(c.name) === 'need' ? 'Need' : 'Want'}</button>
       <input class="catbudget" type="number" inputmode="decimal" min="0" step="1" placeholder="No limit" data-bi="${i}" value="${c.budget > 0 ? c.budget : ''}" aria-label="${esc(c.name)} monthly limit">
       <button type="button" data-i="${i}">Remove</button></li>`).join('');
@@ -1905,7 +1905,7 @@ function renderAnnual() {
     // how much should already be set aside: the months since it was last due
     const shouldHave = away === 0 ? a.amount : Math.round(a.amount * (12 - away) / 12);
     html += `<button type="button" class="annual-item${away <= 1 ? ' soon' : ''}" data-annual="${a.id}">
-      <span style="font-size:20px">${a.icon || '📅'}</span>
+      <span style="font-size:20px">${esc(a.icon || '📅')}</span>
       <span class="n">${esc(a.name)}<div class="d">${due} · ${fmt(Math.ceil(a.amount / 12))}/month · aim to have ${fmt(shouldHave)} set aside now</div></span>
       <strong>${fmt(a.amount)}</strong></button>`;
   });
@@ -1976,7 +1976,7 @@ function renderGoals() {
       sub = months > 0 ? `${fmt(left)} to go · save ${fmt(Math.ceil(left / months))}/month to reach it by ${when}` : `${fmt(left)} to go · target date (${when}) has passed`;
     } else sub = `${fmt(left)} to go`;
     html += `<button type="button" class="goal${left <= 0 ? ' done' : ''}" data-goal="${g.id}">
-      <div class="g-top"><span>${g.icon || '🎯'} ${esc(g.name)}</span><span>${fmt(saved)} <small style="color:var(--muted);font-weight:400">/ ${fmt(g.target)}</small></span></div>
+      <div class="g-top"><span>${esc(g.icon || '🎯')} ${esc(g.name)}</span><span>${fmt(saved)} <small style="color:var(--muted);font-weight:400">/ ${fmt(g.target)}</small></span></div>
       <div class="bar"><span style="width:${pct}%"></span></div><div class="g-sub">${pct}% · ${sub}</div></button>`;
   });
   box.innerHTML = html;

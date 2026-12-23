@@ -9,7 +9,7 @@ A personal expense tracker (PWA) for one person in India. Plain HTML, CSS and Ja
 - `app.js`: the app, in sections marked `// ---------- name ----------`. Search for the section, don't read the whole file.
 - `db.js`: IndexedDB wrapper. `sms.js`: bank SMS parser, a pure function. `sw.js`: offline cache and app version.
 - `openspec/specs/`: how the app behaves today. Read the matching spec before changing behaviour.
-- `tests/`: the specs checked in a real browser. `package.json` is for developer tools only.
+- `tests/`: the specs checked in a real browser with Playwright: `app` (one per spec), `entries` (add, edit, search), `plan` (budget, goals, repeats), `settings` (categories, PIN, backup, SMS review), `restore`, `sms` (parser). `helpers.mjs` opens the app. `package.json` is for developer tools only.
 
 ## Commands
 - `npm ci` once. It installs the tools and turns on the git hooks: fast checks on commit, everything on push.
