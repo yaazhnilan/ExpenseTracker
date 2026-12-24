@@ -12,5 +12,5 @@ description: Check a change in the running Expense Tracker at phone size, in lig
    - the + button or tab bar covering something
    - low contrast, and colours left over from an older theme
 3. The script covers tabs only. For a dialog, a settings page or a flow, write a short script with `openApp` from `tests/helpers.mjs`, act as the person would, and take a screenshot. `now` sets the date, `seed` sets the data.
-4. If the change has behaviour, not only looks, add a test to `tests/app.test.mjs`.
+4. If the change has behaviour, not only looks, add a test to the matching file in `tests/`.
 5. Fingerprint unlock, sharing from the SMS app, and installing to the home screen cannot be tested here. Ask the owner to try them on the phone.
