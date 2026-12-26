@@ -82,7 +82,7 @@ app('receipts: a photo is kept, backed up, restored and can be removed', {}, asy
   const backup = await downloaded(page, '#backupBtn');
   assert.equal(Object.values(JSON.parse(backup).receipts).length, 1);
   await page.evaluate(async () => { for (const id of await DB.receiptIds()) await DB.deleteReceipt(id); entries = []; await saveEntries(); });
-  await restoreFile(page, 'backup.json', backup); await toastSays(page, /1 receipt photo/); await reopen(page);
+  await restoreFile(page, 'backup.json', backup); await toastSays(page, /^Restored.*1 receipt photo/); await reopen(page);
 
   await open(); await page.click('#receiptRemove'); await page.click('#saveBtn'); await saved(page);
   assert.deepEqual(await page.evaluate(async () => [entries[0].hasReceipt, (await DB.receiptIds()).length]), [false, 0]);
