@@ -95,6 +95,48 @@ app('backup: the reminder shows from 5 entries, and waits 3 days when closed', {
   await downloaded(page, '#nagBackupBtn'); await page.waitForSelector('#backupNag', { state: 'hidden' });
 });
 
+// Stand-in for the phone's share menu. Each tap uses the next answer: 'ok' or an error name.
+const shareMenu = (page, ...answers) => page.addInitScript(answers => {
+  window.shared = [];
+  navigator.canShare = d => d.files.every(f => /\.(txt|csv|pdf)$/.test(f.name));
+  navigator.share = async d => {
+    const a = answers.shift(); if (a !== 'ok') throw new DOMException('', a);
+    for (const f of d.files) window.shared.push({ name: f.name, text: await f.text() });
+  };
+}, answers);
+const five = [1, 2, 3, 4, 5].map(i => entry('n' + i, `2026-12-0${i}`, 'expense', i));
+
+app('backup: the shared file restores on a new phone', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)] } }, async page => {
+  await shareMenu(page, 'ok'); await reopen(page);
+  await openSetting(page, 'backup'); await page.click('#backupBtn'); await toastSays(page, /handed over/);
+  assert.match(await page.textContent('#backupStatus'), /Backed up today/);
+  const [file, ...more] = await page.evaluate(() => shared); assert.deepEqual(more, []);
+  assert.equal(file.name, 'expense-backup-2026-12-15.txt');
+  await page.evaluate(() => { entries = []; saveEntries(); }); await reopen(page);
+  await restoreFile(page, file.name, file.text); await toastSays(page, /^Restored 1 entry/); await reopen(page);
+  assert.deepEqual(await page.evaluate(() => entries.map(e => [e.id, e.date, e.amount])), [['a', '2026-12-10', 40]]);
+});
+
+app('backup: closing the share menu keeps the reminder', { seed: { entries: five } }, async page => {
+  await shareMenu(page, 'AbortError'); await reopen(page);
+  await page.click('#nagBackupBtn'); await toastSays(page, /not sent/);
+  assert.ok(await page.isVisible('#backupNag')); assert.match(await page.textContent('#backupStatus'), /haven't backed up yet/);
+});
+
+app('backup: when the tap no longer counts, Send shares the same file', { seed: { entries: five } }, async page => {
+  await shareMenu(page, 'NotAllowedError', 'ok'); await reopen(page);
+  await page.click('#nagBackupBtn'); await toastSays(page, /is ready/); assert.ok(await page.isVisible('#backupNag'));
+  await page.click('#toastAction'); await toastSays(page, /handed over/); assert.ok(!await page.isVisible('#backupNag'));
+  assert.equal(await page.evaluate(() => JSON.parse(shared[0].text).entries.length), 5);
+});
+
+app('backup: saves on the phone when sharing fails or the person asks for it', { seed: { entries: five } }, async page => {
+  await openSetting(page, 'backup'); assert.ok(!await page.isVisible('#backupSaveBtn')); // no sharing here, so one button is enough
+  await shareMenu(page, 'DataError'); await reopen(page); await openSetting(page, 'backup');
+  for (const b of ['#backupBtn', '#backupSaveBtn']) assert.equal(JSON.parse(await downloaded(page, b)).entries.length, 5);
+  assert.deepEqual(await page.evaluate(() => shared), []);
+});
+
 const sms = (who, amount) => `Rs.${amount} debited from A/c XX1234 on 14-12-26 to VPA ${who}@okaxis UPI`;
 const incoming = (page, text) => page.evaluate(t => handleIncomingSms(t), text);
 
