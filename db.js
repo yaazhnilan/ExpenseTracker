@@ -50,6 +50,23 @@ const DB = (() => {
     list.forEach(e => store.put(e));
     return done(tx);
   }
+  // Add or update some entries and remove others, in one atomic transaction. Leaves the rest alone.
+  async function changeEntries(put, remove) {
+    const db = await open();
+    const tx = db.transaction('entries', 'readwrite');
+    const store = tx.objectStore('entries');
+    remove.forEach(id => store.delete(id));
+    put.forEach(e => store.put(e));
+    return done(tx);
+  }
+  // Change some fields of a stored object, in one atomic transaction.
+  async function merge(key, fields) {
+    const db = await open();
+    const tx = db.transaction('kv', 'readwrite');
+    const kv = tx.objectStore('kv'), req = kv.get(key);
+    req.onsuccess = () => kv.put({ ...req.result, ...fields }, key);
+    return done(tx);
+  }
   async function getReceipt(id) {
     const db = await open();
     return result(db.transaction('receipts').objectStore('receipts').get(id));
@@ -70,5 +87,5 @@ const DB = (() => {
     const db = await open();
     return result(db.transaction('receipts').objectStore('receipts').getAllKeys());
   }
-  return { open, allEntries, get, set, replaceEntries, getReceipt, putReceipt, deleteReceipt, receiptIds };
+  return { open, allEntries, get, set, merge, replaceEntries, changeEntries, getReceipt, putReceipt, deleteReceipt, receiptIds };
 })();
