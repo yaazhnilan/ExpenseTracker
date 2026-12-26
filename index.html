@@ -162,11 +162,13 @@
         <div class="card">
           <h3>Full backup</h3>
           <p class="hint">One file with everything: entries, receipt photos, budgets, goals, categories, recurring and theme. Restore it on any phone.</p>
+          <p id="backupShareHint" class="hint">Pick Drive or email when the share menu opens, so you still have the backup if you lose this phone.</p>
           <div class="btnrow">
             <button id="backupBtn" type="button" class="primary">Back up now</button>
-            <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.csv,text/csv" hidden></label>
+            <label class="secondary filebtn">Restore<input id="importFile" type="file" accept=".json,application/json,.txt,text/plain,.csv,text/csv" hidden></label>
           </div>
-          <p class="hint small">Restore accepts a full backup (.json) or a CSV. Entries you already have are skipped.</p>
+          <button id="backupSaveBtn" type="button" class="linkbtn">Save on this phone</button>
+          <p class="hint small">Restore accepts a full backup (.txt or .json) or a CSV. Entries you already have are skipped.</p>
         </div>
         <div class="card" id="exportCard">
           <h3>Export</h3>

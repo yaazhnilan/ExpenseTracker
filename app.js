@@ -1585,20 +1585,44 @@ function markBackedUp() {
 }
 const blobToDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 const dataURLToBlob = async url => (await fetch(url)).blob();
-async function fullBackup() {
+async function backupText() {
   const { pinHash, pinSalt, ...safeSettings } = settings; // never put the PIN in a file
   const receipts = {};
   for (const e of entries.filter(e => e.hasReceipt)) {
     try { const b = await DB.getReceipt(e.id); if (b) receipts[e.id] = await blobToDataURL(b); } catch {}
   }
-  const data = { app: 'expense-tracker', version: 2, exportedAt: new Date().toISOString(), settings: safeSettings, entries, receipts };
-  download(`expense-backup-${today()}.json`, JSON.stringify(data), 'application/json');
+  return JSON.stringify({ app: 'expense-tracker', version: 2, exportedAt: new Date().toISOString(), settings: safeSettings, entries, receipts });
+}
+function saveBackup(text) {
+  const n = Object.keys(JSON.parse(text).receipts).length;
+  download(`expense-backup-${today()}.json`, text, 'application/json');
   markBackedUp();
-  const n = Object.keys(receipts).length;
   toast(`Backed up ${entries.length} entries${n ? `, ${n} receipt ${n === 1 ? 'photo' : 'photos'}` : ''} and settings`);
+}
+// .txt, because phones refuse to share .json files. Restore looks at the content.
+const backupFile = text => new File([text], `expense-backup-${today()}.txt`, { type: 'text/plain' });
+const canShareBackup = () => { try { return !!navigator.canShare?.({ files: [backupFile('{}')] }); } catch { return false; } };
+async function shareBackup(text, retry = true) {
+  try {
+    await navigator.share({ files: [backupFile(text)] });
+    markBackedUp();
+    toast('Backup handed over to the app you picked');
+  } catch (err) {
+    if (err.name === 'InvalidStateError') return; // the share menu is already open
+    if (err.name === 'AbortError') toast('Backup not sent');
+    // Collecting many photos can outlast the tap, and the phone then wants a new one.
+    else if (err.name === 'NotAllowedError' && retry) toast('Your backup is ready', 'Send', () => shareBackup(text, false));
+    else saveBackup(text);
+  }
+}
+async function fullBackup() {
+  const text = await backupText();
+  if (canShareBackup()) await shareBackup(text); else saveBackup(text);
 }
 $('backupBtn').addEventListener('click', fullBackup);
 $('nagBackupBtn').addEventListener('click', fullBackup);
+$('backupSaveBtn').addEventListener('click', async () => saveBackup(await backupText()));
+$('backupSaveBtn').hidden = $('backupShareHint').hidden = !canShareBackup();
 
 async function restoreJSON(text) {
   let data;

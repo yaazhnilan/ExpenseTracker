@@ -26,7 +26,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Works fully offline after the first visit
 - Optional monthly limit per category, with warnings when you go over
 - Tap a category in the summary to filter transactions
-- Full backup to one .json file (entries plus budgets, categories, recurring and theme) and restore on any phone; CSV export for spreadsheets
+- Full backup in one file (entries, receipt photos, budgets, categories, recurring and theme): send it to Drive, email or another app from the share menu, or save it on the phone. Restore it on any phone; CSV export for spreadsheets
 - Reminder banner when your last backup is over a week old
 
 ## Savings & personal finance
@@ -53,7 +53,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 3. Open it from the home screen icon. It now works offline.
 
 ## Your data
-Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so export a CSV backup now and then. Use **Full backup** to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring. Receipt photos are included in the full backup.
+Expenses and settings are stored in an on-device database (IndexedDB) on your phone, and the app asks the browser to protect it from automatic cleanup. Data from older versions is moved over automatically the first time you open the app. Clearing the browser's site data or uninstalling the app deletes them, so back up every week and keep the file off the phone. **Back up now** opens the share menu for that. The app never sends the file itself. Use the same file to move everything to a new phone. The PIN is never written to the backup file, so set it again after restoring. Receipt photos are included in the full backup.
 
 ## Run locally
 No build step. Serve the folder with any static server, for example:
