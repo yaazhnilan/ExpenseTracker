@@ -300,6 +300,7 @@ function renderHero(spent, earned, invested, count) {
   const budget = isYear() ? settings.budget * 12 : settings.budget;
   const ring = $('ring');
   const top = $('top');
+  const safe = safeToSpend(spent, earned);
   top.classList.remove('warn', 'over');
   let headline;
   if (budget > 0) {
@@ -307,7 +308,7 @@ function renderHero(spent, earned, invested, count) {
     const pct = spent / budget;
     $('heroLabel').textContent = left >= 0 ? 'Left to spend' : 'Over budget by';
     $('monthTotal').textContent = fmt(Math.abs(left));
-    $('monthSub').textContent = `Spent ${fmt(spent)} of ${fmt(budget)}`;
+    $('monthSub').textContent = `Spent ${fmt(spent)} of ${fmt(budget)}${safe && safe.toCome ? ` · ${fmt(safe.toCome)} still to come` : ''}`;
     ring.hidden = false;
     const C = 2 * Math.PI * 36;
     $('ringFg').setAttribute('stroke-dasharray', `${(C * Math.min(1, pct)).toFixed(1)} ${C.toFixed(1)}`);
@@ -324,7 +325,6 @@ function renderHero(spent, earned, invested, count) {
     headline = fmt(spent) + ' spent';
   }
   const tiles = [];
-  const safe = safeToSpend(spent, earned);
   if (safe) tiles.push(safe.over ? ['Safe per day', fmt(0)] : ['Safe per day', fmt(Math.floor(safe.perDay))]);
   if (earned) tiles.push(['Income', fmt(earned)], ['Saved', Math.round((earned - spent) / earned * 100) + '%']);
   else if (invested) tiles.push(['To savings', fmt(invested)]);
@@ -695,6 +695,7 @@ function renderList(monthItems) {
     const sum = items.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
     $('filterText').textContent = `${iconFor(catFilter, 'expense')} ${catFilter} · ${fmt(round2(sum))}`;
   }
+  if (q) $('actSummary').textContent = searchSummary(items);
   items = [...items].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
 
   const list = $('list');
@@ -722,6 +723,15 @@ function renderList(monthItems) {
   empty.hidden = items.length > 0;
   const tname = { expense: 'expenses', income: 'income', saving: 'savings', transfer: 'transfers' }[typeFilter];
   empty.textContent = q ? 'No matches.' : tname ? `No ${tname} ${isYear() ? 'this year' : 'this month'}.` : 'Nothing this month. Tap + to add an expense.';
+}
+
+// Search looks in every month, so its total stands in for the month's one. Each kind of money is added up on its own.
+function searchSummary(items) {
+  const sums = [['expense', 'spent'], ['income', 'income'], ['saving', 'saved'], ['transfer', 'transferred']].map(([type, word]) => {
+    const list = items.filter(e => e.type === type);
+    return list.length ? `${fmt(round2(list.reduce((s, e) => s + e.amount, 0)))} ${word}` : '';
+  });
+  return [`${items.length} ${items.length === 1 ? 'entry' : 'entries'} in all months`, ...sums].filter(Boolean).join(' · ');
 }
 
 function itemHTML(e, withDay) {
@@ -795,6 +805,7 @@ function renderFormPickers() {
   renderDateChips();
   sizeAmount($('amount'));
   renderForMonth();
+  renderSmsDup();
 }
 // "Counts for" only shows for income; null means "decide from the date and category".
 const forNextNow = () => form.forNext ?? autoNextMonth(form.type, form.category, $('date').value || today());
@@ -899,8 +910,8 @@ function makeRule(data, freq, fromDate) {
   if (freq === 'monthly') rule.lastMonth = fromDate.slice(0, 7); else rule.lastDate = fromDate;
   return rule;
 }
-// Next date each repeat will add an entry, for the rest of this month.
-function upcomingThisMonth() {
+// Next date each repeat will add an entry, for the rest of this month. Lists show 3 days of a daily repeat; sums need them all.
+function upcomingThisMonth(maxDaily = 3) {
   const now = new Date(), end = isoOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)), t = today();
   const out = [];
   settings.recurring.forEach(r => {
@@ -913,7 +924,7 @@ function upcomingThisMonth() {
     } else {
       // every remaining week (or up to 3 days for daily repeats) this month
       const [y, m, d] = r.lastDate.split('-').map(Number), step = r.freq === 'daily' ? 1 : 7;
-      for (let k = 1, shown = 0; shown < (step === 1 ? 3 : 5); k++) {
+      for (let k = 1, shown = 0; shown < (step === 1 ? maxDaily : 5); k++) {
         const nx = isoOf(new Date(y, m - 1, d + k * step));
         if (nx > end) break;
         if (nx > t) { out.push({ r, date: nx }); shown++; }
@@ -925,7 +936,7 @@ function upcomingThisMonth() {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 $('repeatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRepeat(b.dataset.freq); });
-$('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); renderForMonth(); });
+$('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); renderForMonth(); renderSmsDup(); });
 function describeRule(r) {
   const f = r.freq || 'monthly';
   if (f === 'daily') return 'every day';
@@ -938,6 +949,7 @@ function openForm(entry, asCopy) {
   editingId = entry && !asCopy ? entry.id : null;
   smsCtx = null;
   $('smsSource').hidden = true;
+  $('smsSource').innerHTML = '';
   $('pasteSms').hidden = !!editingId;
   $('formTitle').textContent = editingId ? 'Edit entry' : (asCopy ? 'Copy entry' : 'Add entry');
   $('amount').value = entry ? entry.amount : '';
@@ -1715,6 +1727,8 @@ function savingsTrend() {
 }
 
 // ---------- safe to spend ----------
+// Repeating expenses that will still add themselves this month. Savings and transfers are not spending.
+const billsToCome = () => round2(upcomingThisMonth(31).reduce((s, u) => s + (u.r.type === 'expense' ? u.r.amount : 0), 0));
 // Current month only. Uses the monthly budget if set, otherwise income minus a 20% savings target.
 function safeToSpend(spent, earned) {
   if (isYear() || !isCurrentMonth()) return null;
@@ -1724,7 +1738,8 @@ function safeToSpend(spent, earned) {
   if (settings.budget > 0) { limit = settings.budget; basis = 'from your budget'; }
   else if (earned > 0) { limit = earned * 0.8; basis = 'keeping 20% of income saved'; }
   else return null;
-  return { perDay: Math.max(0, (limit - spent) / daysLeft), daysLeft, basis, over: spent > limit };
+  const toCome = billsToCome();
+  return { perDay: Math.max(0, (limit - spent - toCome) / daysLeft), daysLeft, basis, toCome, over: spent > limit };
 }
 function safeTile(spent, earned) {
   const s = safeToSpend(spent, earned);
@@ -2284,9 +2299,42 @@ function prefillFromSms(p, text) {
   $('pasteSms').hidden = true;
   const src = $('smsSource');
   src.hidden = false;
-  src.innerHTML = `<b>From SMS</b> · check the details, pick a category, then Save.<div class="sms-text">${esc(text)}</div>`;
+  src.innerHTML = `<b>From SMS</b> · check the details, pick a category, then Save.<div class="sms-text">${esc(text)}</div><div id="smsDup" class="sms-dup" role="status" hidden></div>`;
   smsCtx = { p, text, h: smsHash(text), draftId: smsCtx && smsCtx.draftId };
+  renderSmsDup();
 }
+// The same payment may be here already, typed or added by a repeat, or a repeat may be about to add it.
+// Banks debit a few days early or late, so a monthly repeat matches within 3 days. Others match on the same day.
+function findSamePayment(type, amount, date) {
+  const near = d => Math.abs(isoDate(d) - isoDate(date)) <= 3.5 * 86400000;
+  const same = x => x.amount === amount && (x.type === 'income') === (type === 'income');
+  const monthly = r => r && (r.freq || 'monthly') === 'monthly';
+  const there = entries.filter(e => same(e) && (e.date === date || (monthly(ruleOf(e)) && near(e.date))))
+    .sort((a, b) => Math.abs(isoDate(a.date) - isoDate(date)) - Math.abs(isoDate(b.date) - isoDate(date)))[0];
+  if (there) return { x: there, date: there.date };
+  const rule = settings.recurring.find(r => !r.paused && monthly(r) && same(r) && near(nextDate(r)));
+  return rule ? { x: rule, date: nextDate(rule), toCome: true } : null;
+}
+function renderSmsDup() {
+  const box = $('smsDup');
+  if (!box) return;
+  const hit = findSamePayment(form.type, round2(parseFloat($('amount').value)), $('date').value || today());
+  box.hidden = !hit;
+  if (!hit) { box.innerHTML = ''; return; }
+  const what = `${esc(hit.x.note || hit.x.category)} · ${fmt(hit.x.amount)}`;
+  box.innerHTML = `<b>${hit.toCome ? 'About to be added by a repeat' : 'Already added?'}</b> ${what} · ${esc(dayLabel(hit.date))}. ${hit.toCome ? 'Saving this too would count it twice.' : 'If it is the same payment, skip this SMS.'}
+    <button type="button" id="smsSkip" class="secondary">Skip this SMS</button>`;
+}
+$('amount').addEventListener('input', renderSmsDup);
+$('smsSource').addEventListener('click', e => {
+  if (!e.target.closest('#smsSkip') || !smsCtx) return;
+  const { h, draftId } = smsCtx, before = [...drafts], seen = smsSeen.includes(h);
+  if (!seen) smsSeen.push(h);
+  drafts = drafts.filter(d => d.id !== draftId && d.h !== h);
+  smsCtx = null;
+  saveSmsState(); $('dialog').close(); render();
+  toast('SMS skipped', 'Undo', () => { drafts = before; if (!seen) smsSeen = smsSeen.filter(x => x !== h); saveSmsState(); render(); });
+});
 function finishSms(data) {
   const ctx = smsCtx; smsCtx = null;
   if (ctx.p.merchant && data.type === 'expense') merchantCats[ctx.p.merchant.toLowerCase()] = data.category;

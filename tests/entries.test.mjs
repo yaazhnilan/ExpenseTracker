@@ -99,6 +99,19 @@ app('activity: search looks in every month, and says when nothing matches', { se
   await page.fill('#search', 'zzz'); assert.equal(await page.textContent('#empty'), 'No matches.');
 });
 
+app('activity: search shows how many match and their total', { seed: { entries: [['2026-10-03', 400], ['2026-11-03', 350], ['2026-12-03', 500]].map(([d, n]) => entry(d, d, 'expense', n, { note: 'Swiggy' })) } }, async page => {
+  await tab(page, 'activity'); await page.fill('#search', 'swiggy');
+  assert.equal(await page.textContent('#actSummary'), '3 entries in all months · ₹1,250 spent');
+  await page.fill('#search', ''); assert.equal(await page.textContent('#actSummary'), '₹500 spent · 1 entry');
+});
+
+app('activity: a search total keeps spending, income, savings and transfers apart', { seed: { entries: ['expense', 'income', 'saving', 'transfer'].map((t, i) => entry(t, '2026-12-01', t, [100, 900, 50.5, 20][i], { note: 'Ravi' })) } }, async page => {
+  await tab(page, 'activity'); await page.fill('#search', 'ravi');
+  assert.equal(await page.textContent('#actSummary'), '4 entries in all months · ₹100 spent · ₹900 income · ₹50.50 saved · ₹20 transferred');
+  await page.click('#typeChips [data-tf="income"]'); assert.equal(await page.textContent('#actSummary'), '1 entry in all months · ₹900 income');
+  await page.fill('#search', 'zzz'); assert.equal(await page.textContent('#actSummary'), '0 entries in all months');
+});
+
 app('activity: the type buttons and a category tapped on Home filter the list', { seed: mixed }, async page => {
   await page.click('#whereCard [data-filter="Food"]');
   assert.deepEqual(await list(page), ['Dosa']); assert.match(await page.textContent('#filterText'), /Food · ₹100/);
