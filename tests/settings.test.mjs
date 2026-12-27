@@ -154,6 +154,41 @@ app('sms: a draft waits on Home, and once dismissed the same SMS is refused', {}
   assert.ok(!await page.isVisible('#drafts'));
 });
 
+const rent = (lastMonth, more) => ({ id: 'r', type: 'expense', amount: 12000, category: 'Bills', method: 'UPI', note: 'Rent', freq: 'monthly', day: 5, lastMonth, ...more });
+const rentSms = (day, word = 'debited from') => `Rs.12000 ${word} A/c XX1234 on ${day}-12-26 to VPA sampleowner@okaxis UPI`;
+const spent = page => page.textContent('#monthSub');
+
+app('sms: rent a repeat already added gives a warning, and can be skipped', { now: '2026-12-06T10:00:00', seed: { settings: { budget: 30000, recurring: [rent('2026-11')] } } }, async page => {
+  await incoming(page, rentSms('06'));
+  assert.match(await page.textContent('#smsDup'), /Already added\? Rent · ₹12,000 · Yesterday/);
+  await page.fill('#amount', '11000'); assert.ok(!await page.isVisible('#smsDup')); // a different amount is a different payment
+  await page.fill('#amount', '12000'); await page.click('#smsSkip'); await toastSays(page, /SMS skipped/); await reopen(page);
+  assert.deepEqual(await page.evaluate(() => [entries.length, drafts.length]), [1, 0]); assert.match(await spent(page), /Spent ₹12,000/);
+  await incoming(page, rentSms('06')); await toastSays(page, /already added/); assert.ok(!await page.isVisible('#dialog'));
+});
+
+app('sms: skipping can be undone, and the payment can be saved anyway', { now: '2026-12-06T10:00:00', seed: { settings: { budget: 30000, recurring: [rent('2026-11')] } } }, async page => {
+  await incoming(page, rentSms('06')); await page.click('#smsSkip'); await page.click('#toastAction'); await reopen(page);
+  await page.click('[data-draft]'); assert.ok(await page.isVisible('#smsDup')); await page.click('#saveBtn'); await reopen(page);
+  assert.deepEqual(await page.evaluate(() => entries.map(e => e.amount)), [12000, 12000]);
+});
+
+app('sms: rent a repeat is about to add gives a warning, unless it is paused', { now: '2026-12-03T10:00:00', seed: { settings: { recurring: [rent('2026-11')] } } }, async page => {
+  await incoming(page, rentSms('03'));
+  assert.match(await page.textContent('#smsDup'), /About to be added by a repeat Rent · ₹12,000 · .*5 Dec/);
+  await page.click('#dialog [data-close]'); await page.evaluate(() => { settings.recurring[0].paused = true; });
+  await page.click('[data-draft]'); assert.ok(!await page.isVisible('#smsDup'));
+});
+
+app('sms: only the same amount, direction and day give a warning', { seed: { entries: [entry('a', '2026-12-10', 'expense', 250), entry('g', '2026-12-14', 'saving', 700, { note: 'SIP' })] } }, async page => {
+  const warns = async (day, amount, word) => { await incoming(page, `Rs.${amount} ${word} A/c XX1234 on ${day}-12-26 UPI`); const v = await page.isVisible('#smsDup'); await page.click('#dialog [data-close]'); return v; };
+  assert.equal(await warns('10', 250, 'debited from'), true);
+  assert.equal(await warns('14', 250, 'debited from'), false);
+  assert.equal(await warns('10', 250, 'credited to'), false);
+  assert.equal(await warns('14', 700, 'debited from'), true); // a SIP is a saving here, but its SMS reads as an expense
+  await page.click('#addBtn'); await page.fill('#amount', '250'); assert.equal(await page.locator('#smsDup').count(), 0); // typed by hand: no warning
+});
+
 app('sms: an OTP makes no draft', {}, async page => {
   await incoming(page, '123456 is your OTP for a purchase of Rs.500 at ZedMart. Do not share it.'); await toastSays(page, /No payment found/);
   assert.equal(await page.evaluate(() => drafts.length), 0);

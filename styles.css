@@ -336,6 +336,9 @@ body[data-tab="activity"] .safe-line { display: none !important; }
 .paste-sms { width: 100%; margin-top: 12px; padding: 11px; border-radius: 12px; border-style: dashed; }
 .sms-src { margin-top: 12px; background: var(--brand-soft); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
 .sms-src .sms-text { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.4; max-height: 64px; overflow: auto; }
+.sms-dup { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.45; }
+.sms-dup b { color: var(--warn); }
+.sms-dup button { display: block; width: 100%; margin-top: 8px; }
 .drafts { border: 1.5px solid var(--brand); }
 .draft { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .draft:last-child { border-bottom: 0; }

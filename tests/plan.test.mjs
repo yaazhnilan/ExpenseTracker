@@ -26,6 +26,23 @@ app('planning: savings rate leaves savings entries out of spending', { seed: { e
   assert.match(await page.textContent('#heroTiles'), /Saved40%/);
 });
 
+const rep = (id, amount, more) => ({ id, type: 'expense', amount, category: 'Bills', method: '', note: id, freq: 'monthly', day: 28, lastMonth: '2026-11', ...more });
+const safeTile = page => page.textContent('#heroTiles .htile:first-child b');
+app('planning: repeating expenses still to come are taken off safe per day', { seed: { entries: [entry('f', '2026-12-03', 'expense', 8000)],
+  settings: { budget: 30000, recurring: [rep('Rent', 12000), rep('SIP', 5000, { type: 'saving' }), rep('Old gym', 900, { paused: true })] } } }, async page => {
+  assert.equal(await safeTile(page), '₹588');
+  assert.match(await page.textContent('#monthSub'), /₹12,000 still to come/);
+  await page.click('#prevMonth'); assert.doesNotMatch(await page.textContent('#monthSub'), /to come/); await page.click('#nextMonth');
+  await page.clock.setSystemTime(new Date('2026-12-28T09:00:00+05:30')); await reopen(page); // now paid: spent, not still to come
+  assert.equal(await safeTile(page), '₹2,500'); assert.equal(await page.textContent('#monthSub'), 'Spent ₹20,000 of ₹30,000');
+});
+
+app('planning: every day of a daily repeat is taken off, and it never goes below zero', { seed: { settings: { budget: 17000, recurring: [rep('Milk', 100, { freq: 'daily', lastDate: '2026-12-15' })] } } }, async page => {
+  assert.equal(await page.evaluate(() => billsToCome()), 1600); assert.equal(await safeTile(page), '₹905');
+  await tab(page, 'activity'); assert.equal(await page.locator('#upcoming .up-row').count(), 3); // the list stays short
+  await page.evaluate(() => { settings.recurring[0].amount = 5000; render(); }); assert.equal(await safeTile(page), '₹0');
+});
+
 app('goals: savings fill a goal until it is reached', {}, async page => {
   await tab(page, 'plan'); await page.click('#newGoalBtn');
   await page.fill('#goalName', 'Trip'); await page.fill('#goalTarget', '10000'); await page.fill('#goalStart', '1000'); await page.fill('#goalDeadline', '2027-02');

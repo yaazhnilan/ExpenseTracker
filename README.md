@@ -3,14 +3,14 @@
 A simple, offline expense tracker for your phone. It's a small web app (PWA) that you add to your home screen. It works without internet, and all data stays on your phone.
 
 ## Features
-- Add from bank SMS (Android): share an SMS to the app, paste it, or auto-open a draft after every payment with MacroDroid (Settings → Add from bank SMS)
+- Add from bank SMS (Android): share an SMS to the app, paste it, or auto-open a draft after every payment with MacroDroid (Settings → Add from bank SMS). It warns when a repeat or another entry already covers the payment
 - Four tabs: Home (month summary), Activity (search and history), Plan (goals, repeating entries, yearly costs), Settings (budget, categories, backup & export, PIN, theme)
 - Add, edit and delete expenses and income (amount, category, payment method, date, note)
 - Monthly total spent, income, and what's left
 - Monthly budget with a progress bar, an 80% heads-up, and an over-budget warning
 - Insights for a month or a year: totals, spending pace, where the money went, the last 6 months, category limits and savings
 - Custom expense categories with your own emoji
-- Search across all months
+- Search across all months, with the number of matches and their total
 - Recurring entries: daily (milk), weekly (gym) or monthly (rent, salary), added automatically on the right day, including missed days
 - 4-digit PIN lock, asked on open and after a minute in the background
 - 6-month spending trend
@@ -34,7 +34,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - **Savings rate** in the header (income minus spending, as % of income) and a 6-month savings-rate strip
 - **Savings goals** with target, optional deadline and starting balance; shows progress and how much to save per month. One-tap emergency-fund target = 6 × your average monthly spending
 
-- **Safe to spend per day**: what's left of your budget (or of 80% of income) divided by the days left in the month
+- **Safe to spend per day**: what's left of your budget (or of 80% of income) minus repeating expenses still to come, divided by the days left in the month
 - **Save more** (Home, current month): looks at your last 3 months and suggests ways to save, with an estimate per month and per year:
   - subscriptions and memberships you pay every month (Netflix, gym, …), so you can cancel what you don't use
   - possible double charges (same amount, same shop, same day)
