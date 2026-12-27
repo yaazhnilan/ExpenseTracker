@@ -56,8 +56,60 @@ function queueWrite(fn) {
   writeChain = writeChain.then(fn).catch(err => { console.error(err); toast('⚠️ Could not save to the database'); });
   return writeChain;
 }
-const saveEntries = () => { const snap = entries.map(e => ({ ...e })); return queueWrite(() => DB.replaceEntries(snap)); };
-const saveSettings = () => { const snap = JSON.parse(JSON.stringify(settings)); return queueWrite(() => DB.set('settings', snap)); };
+// Another window may have saved too, so write only what this window changed since it last read or saved.
+let stored = new Map(), storedSettings = new Map(); // id or setting name -> JSON, as this window knows the database
+const jsonMap = pairs => new Map(pairs.map(([k, v]) => [k, JSON.stringify(v)]));
+const entryMap = list => jsonMap(list.map(e => [e.id, e]));
+const changedIn = (now, before) => [...now].filter(([k, v]) => v !== undefined && before.get(k) !== v).map(([k, v]) => [k, JSON.parse(v)]);
+const windows = 'BroadcastChannel' in window ? new BroadcastChannel('expenses') : null;
+const tellWindows = () => windows?.postMessage('saved');
+const saveEntries = () => {
+  const snap = entryMap(entries);
+  return queueWrite(async () => {
+    await DB.changeEntries(changedIn(snap, stored).map(([, e]) => e), [...stored.keys()].filter(id => !snap.has(id)));
+    stored = snap; tellWindows();
+  });
+};
+const saveSettings = () => {
+  const snap = jsonMap(Object.entries(settings));
+  return queueWrite(async () => {
+    await DB.merge('settings', Object.fromEntries(changedIn(snap, storedSettings)));
+    storedSettings = snap; tellWindows();
+  });
+};
+const withDefaults = list => list.map(e => ({ type: 'expense', method: '', ...e }));
+async function readSms() {
+  drafts = (await DB.get('smsDrafts')) || [];
+  smsSeen = (await DB.get('smsSeen')) || [];
+  merchantCats = (await DB.get('merchantCats')) || {};
+}
+// Pick up what another window saved. Anything here that isn't stored yet, say after a failed save, stays.
+let reading = null, readOnceMore = false;
+function readAgain() {
+  readOnceMore = true;
+  return reading ||= readUntilSettled().finally(() => { reading = null; });
+}
+async function readUntilSettled() {
+  let list, saved, turn;
+  do { // a save made meanwhile was compared with what was stored before, so let it finish first
+    readOnceMore = false;
+    turn = queueWrite(async () => { list = null; const l = await DB.allEntries(); saved = await DB.get('settings'); await readSms(); list = l; });
+    await turn;
+  } while (readOnceMore || turn !== writeChain);
+  if (!list) return;
+  const mine = entryMap(entries), unsaved = changedIn(mine, stored), removed = [...stored.keys()].filter(id => !mine.has(id));
+  const unsavedSettings = changedIn(jsonMap(Object.entries(settings)), storedSettings);
+  const byId = new Map(withDefaults(list).map(e => [e.id, e]));
+  removed.forEach(id => byId.delete(id)); unsaved.forEach(([id, e]) => byId.set(id, e));
+  entries = [...byId.values()];
+  settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+  stored = entryMap(withDefaults(list)); storedSettings = jsonMap(Object.entries(settings));
+  Object.assign(settings, Object.fromEntries(unsavedSettings));
+  applyTheme();
+  if (!document.activeElement?.closest('.subpage')) renderSettings(); // not while the person is typing there
+  render();
+}
+windows?.addEventListener('message', readAgain);
 let persisted = false;
 
 async function loadData() {
@@ -67,7 +119,7 @@ async function loadData() {
   const oldEntries = loadJSON(STORE_KEY, null);
   const oldSettings = loadJSON(SETTINGS_KEY, null);
   if (!list.length && !saved && (oldEntries || oldSettings)) {
-    list = (oldEntries || []).map(e => ({ type: 'expense', method: '', ...e }));
+    list = withDefaults(oldEntries || []);
     saved = oldSettings || {};
     await DB.replaceEntries(list);
     await DB.set('settings', saved);
@@ -78,13 +130,10 @@ async function loadData() {
       localStorage.removeItem(STORE_KEY); localStorage.removeItem(SETTINGS_KEY);
     } catch {}
   }
-  entries = list.map(e => ({ type: 'expense', method: '', ...e }));
+  entries = withDefaults(list);
   settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
-  try {
-    drafts = (await DB.get('smsDrafts')) || [];
-    smsSeen = (await DB.get('smsSeen')) || [];
-    merchantCats = (await DB.get('merchantCats')) || {};
-  } catch {}
+  stored = entryMap(withDefaults(list)); storedSettings = jsonMap(Object.entries(settings));
+  try { await readSms(); } catch {}
   if (navigator.storage && navigator.storage.persist) {
     try { persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch {}
   }
@@ -360,7 +409,7 @@ function renderSalaryList(list = entries.filter(isSalary).sort((a, b) => b.date.
     const same = e.date.slice(0, 7), next = nextMonthOf(e.date);
     const d = new Date(e.date + 'T00:00');
     return `<div class="sal-row"><span class="sal-t"><b>${fmt(e.amount)}</b><small>Paid ${d.getDate()} ${d.toLocaleString('en-IN', { month: 'short' })} ${d.getFullYear()}</small></span>
-      <div class="seg sal-seg" data-id="${e.id}"><button type="button" data-next="0" aria-pressed="${!salPick[e.id]}">${monName(same)}</button><button type="button" data-next="1" aria-pressed="${!!salPick[e.id]}">${monName(next)}</button></div></div>`;
+      <div class="seg sal-seg" data-id="${esc(e.id)}"><button type="button" data-next="0" aria-pressed="${!salPick[e.id]}">${monName(same)}</button><button type="button" data-next="1" aria-pressed="${!!salPick[e.id]}">${monName(next)}</button></div></div>`;
   }).join('');
 }
 $('salList').addEventListener('click', ev => {
@@ -731,7 +780,7 @@ function itemHTML(e, withDay) {
   const counts = inc && e.forMonth && e.forMonth !== e.date.slice(0, 7) ? 'for ' + new Date(e.forMonth + '-01T00:00').toLocaleDateString('en-IN', { month: 'long' }) : '';
   const meta = [e.note ? e.category : '', withDay ? dayLabel(e.date) : '', counts, e.method, inc && !e.note ? 'Income' : '', sav && !e.note ? 'Savings' : '',
     tr ? 'not counted' : '', FREQ_LABEL[(ruleOf(e) || {}).freq || (ruleOf(e) ? 'monthly' : '')] || '', e.hasReceipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
-  return `<button class="item" data-id="${e.id}">
+  return `<button class="item" data-id="${esc(e.id)}">
       ${tile(e.category, e.type)}
       <span class="info"><span class="cat">${esc(title)}</span>
         ${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</span>
@@ -985,6 +1034,7 @@ $('form').addEventListener('submit', e => {
   let savedId = editingId;
   if (wasEditing) {
     const entry = entries.find(x => x.id === editingId);
+    if (!entry) { $('dialog').close(); toast('This entry was deleted in another window'); return; }
     const oldRule = ruleOf(entry);
     Object.assign(entry, data);
     if (oldRule && repeatFreq === (oldRule.freq || 'monthly')) {
@@ -1068,6 +1118,7 @@ function budgetAlert(category) {
 $('deleteBtn').addEventListener('click', () => {
   if (!editingId) return;
   const removed = entries.find(x => x.id === editingId);
+  if (!removed) { $('dialog').close(); return; }
   entries = entries.filter(x => x.id !== editingId);
   saveEntries();
   $('dialog').close();
@@ -1075,6 +1126,7 @@ $('deleteBtn').addEventListener('click', () => {
   toast('Deleted', 'Undo', () => { entries.push(removed); saveEntries(); render(); toast('Restored'); });
 });
 
+const isDate = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso) && isoOf(isoDate(iso)) === iso;
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 // ---------- month navigation & search ----------
@@ -1094,7 +1146,7 @@ function renderSettings() {
   $('budgetInput').value = settings.budget > 0 ? settings.budget : '';
   $('catList').innerHTML = settings.categories.map((c, i) =>
     `<li><button type="button" class="catname" data-edit="${i}">${esc(c.icon)} ${esc(c.name)} ✎</button>
-      <button type="button" class="kind ${kindOf(c.name)}" data-kind="${i}">${kindOf(c.name) === 'need' ? 'Need' : 'Want'}</button>
+      <button type="button" class="kind ${esc(kindOf(c.name))}" data-kind="${i}">${kindOf(c.name) === 'need' ? 'Need' : 'Want'}</button>
       <input class="catbudget" type="number" inputmode="decimal" min="0" step="1" placeholder="No limit" data-bi="${i}" value="${c.budget > 0 ? c.budget : ''}" aria-label="${esc(c.name)} monthly limit">
       <button type="button" data-i="${i}">Remove</button></li>`).join('');
   [...$('themeSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
@@ -1136,9 +1188,9 @@ function renderRecPage() {
   $('recList').innerHTML = list.map(r => {
     const sign = r.type === 'income' ? '+' : r.type === 'saving' ? '→ ' : r.type === 'transfer' ? '↔ ' : '';
     const meta = r.paused ? `${freqText(r)} · Paused` : `${freqText(r)} · next ${dayLabel(nextDate(r))}`;
-    return `<button type="button" class="rec-row${r.paused ? ' paused' : ''}" data-rid="${r.id}">${tile(r.category, r.type)}
+    return `<button type="button" class="rec-row${r.paused ? ' paused' : ''}" data-rid="${esc(r.id)}">${tile(r.category, r.type)}
       <span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(meta)}${r.method ? ' · ' + esc(r.method) : ''}</span></span>
-      <span class="amt ${r.type}">${sign}${fmt(r.amount)}</span></button>`;
+      <span class="amt ${esc(r.type)}">${sign}${fmt(r.amount)}</span></button>`;
   }).join('');
   $('recEmpty').hidden = list.length > 0;
   $('recEmpty').textContent = settings.recurring.length ? 'None of this type.' : 'Nothing repeating yet. Add rent, SIPs, subscriptions or salary here, or pick Repeat when adding an entry.';
@@ -1151,7 +1203,7 @@ function renderRecPlan() {
   const sav = active.filter(r => r.type === 'saving').reduce((s, r) => s + perMonth(r), 0);
   html += `<p class="card-sub">${fmt(Math.round(out))} expenses and ${fmt(Math.round(sav))} savings a month</p>`;
   html += [...active].sort((a, b) => nextDate(a).localeCompare(nextDate(b))).slice(0, 3).map(r =>
-    `<button type="button" class="rec-row" data-rid="${r.id}">${tile(r.category, r.type)}<span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(freqText(r))} · next ${esc(dayLabel(nextDate(r)))}</span></span><span class="amt ${r.type}">${r.type === 'saving' ? '→ ' : r.type === 'income' ? '+' : ''}${fmt(r.amount)}</span></button>`).join('');
+    `<button type="button" class="rec-row" data-rid="${esc(r.id)}">${tile(r.category, r.type)}<span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(freqText(r))} · next ${esc(dayLabel(nextDate(r)))}</span></span><span class="amt ${esc(r.type)}">${r.type === 'saving' ? '→ ' : r.type === 'income' ? '+' : ''}${fmt(r.amount)}</span></button>`).join('');
   if (all.length > 3) html += `<button type="button" class="linkbtn" data-go-sub="recurring">See all ${all.length}</button>`;
   $('recPlan').innerHTML = html;
 }
@@ -1303,17 +1355,17 @@ let bioAvailable = false;
 if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
   PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => { bioAvailable = v; if ($('pinBox').isConnected) renderPinBox(); }).catch(() => {});
 }
-function renderPinBox() {
+function renderPinBox(changing) {
   const box = $('pinBox');
   if (!canHash) { box.innerHTML = '<p class="hint small">PIN lock needs the app opened over https (for example the GitHub Pages link).</p>'; return; }
-  if (settings.pinHash) {
+  if (settings.pinHash && !changing) {
     const after = settings.lockAfter ?? 60000;
     box.innerHTML = `<div class="row"><span style="flex:1"><b>PIN is on</b></span><button type="button" id="pinChange" class="secondary">Change</button><button type="button" id="pinOff" class="danger">Turn off</button></div>
       ${bioAvailable || settings.bioId ? `<label class="check"><input id="bioOn" type="checkbox"${settings.bioId ? ' checked' : ''}> Unlock with fingerprint or face</label>` : ''}
       <div class="flabel-sm" style="margin:16px 0 8px">Ask for the PIN after the app has been in the background for</div>
       <div class="seg" id="lockAfterSeg">${LOCK_AFTER.map(([v, l]) => `<button type="button" data-after="${v}" aria-pressed="${v === after}">${l}</button>`).join('')}</div>`;
     $('pinOff').onclick = () => { settings.pinHash = ''; settings.pinSalt = ''; settings.bioId = ''; saveSettings(); renderPinBox(); toast('PIN turned off'); };
-    $('pinChange').onclick = () => { settings.pinHash = ''; saveSettings(); renderPinBox(); setTimeout(() => $('pinNew') && $('pinNew').focus(), 50); };
+    $('pinChange').onclick = () => { renderPinBox(true); setTimeout(() => $('pinNew') && $('pinNew').focus(), 50); };
     $('lockAfterSeg').onclick = e => { const b = e.target.closest('[data-after]'); if (!b) return; settings.lockAfter = Number(b.dataset.after); saveSettings(); renderPinBox(); };
     if ($('bioOn')) $('bioOn').onchange = async e => {
       if (!e.target.checked) { settings.bioId = ''; saveSettings(); toast('Fingerprint unlock off'); return; }
@@ -1329,12 +1381,13 @@ function renderPinBox() {
   } else {
     box.innerHTML = `<div class="pin-row"><input id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="New 4-digit PIN" aria-label="New PIN">
       <button type="button" id="pinSet" class="primary">Set PIN</button></div>
+      ${changing ? '<p class="hint small">Your old PIN works until you set a new one.</p>' : ''}
       <p class="hint small">Asked when you open the app. Keeps casual snoopers out, but isn't encryption.</p>`;
     $('pinSet').onclick = async () => {
       const pin = $('pinNew').value;
       if (!/^\d{4}$/.test(pin)) { toast('PIN must be 4 digits'); return; }
-      settings.pinSalt = newId();
-      settings.pinHash = await hashPin(pin, settings.pinSalt);
+      const pinSalt = newId(), pinHash = await hashPin(pin, pinSalt);
+      Object.assign(settings, { pinSalt, pinHash });
       saveSettings(); renderPinBox(); toast('PIN set');
     };
   }
@@ -1348,7 +1401,21 @@ async function bioUnlock() {
   } catch { return false; }
 }
 
-let typed = '', wrongTries = 0, lockedUntil = 0;
+let typed = '';
+// Kept outside memory, so closing the app doesn't give new tries.
+const TRIES_KEY = 'expenses.pinTries', PIN_WAIT = 30000;
+const pinTries = () => ({ wrong: 0, until: 0, ...loadJSON(TRIES_KEY, {}) });
+const setPinTries = t => { try { localStorage.setItem(TRIES_KEY, JSON.stringify(t)); } catch {} };
+// A longer wait than 30 seconds means the phone's clock was changed.
+const pinWait = () => { const left = pinTries().until - Date.now(); return left > 0 && left <= PIN_WAIT ? left : 0; };
+let waitTimer;
+function showPinWait() {
+  const left = pinWait();
+  if (!left) return;
+  $('lockMsg').textContent = left > PIN_WAIT - 1000 ? 'Too many tries. Wait 30 seconds.' : `Too many tries. Wait ${Math.ceil(left / 1000)} seconds.`;
+  clearTimeout(waitTimer);
+  waitTimer = setTimeout(() => { $('lockMsg').textContent = ''; }, left);
+}
 function greeting() { const h = new Date().getHours(); return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 function showLock() {
   if (!settings.pinHash || !canHash) return;
@@ -1360,12 +1427,12 @@ function showLock() {
   $('forgotText').hidden = true;
   $('lock').classList.remove('leaving');
   $('lock').hidden = false;
-  drawPad(); drawDots();
+  drawPad(); drawDots(); showPinWait();
   if (settings.bioId) setTimeout(bioUnlock, 250);
 }
 function unlock() {
   const l = $('lock');
-  typed = ''; wrongTries = 0;
+  typed = ''; setPinTries({});
   l.classList.add('leaving');
   setTimeout(() => { l.hidden = true; l.classList.remove('leaving'); }, 220);
   if (afterUnlock) { const f = afterUnlock; afterUnlock = null; f(); }
@@ -1383,22 +1450,20 @@ function drawPad() {
 }
 async function pressKey(k) {
   if (k === 'bio') { bioUnlock(); return; }
-  if (Date.now() < lockedUntil) return;
+  if (pinWait()) return;
   if (k === 'del') typed = typed.slice(0, -1);
   else if (typed.length < 4) typed += k;
   drawDots();
   if (typed.length < 4) return;
   const ok = (await hashPin(typed, settings.pinSalt)) === settings.pinHash;
   if (ok) { unlock(); return; }
-  wrongTries++;
+  const wrong = pinTries().wrong + 1;
+  setPinTries(wrong >= 5 ? { until: Date.now() + PIN_WAIT } : { wrong });
   if (navigator.vibrate) navigator.vibrate(120);
   const d = $('pinDots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad');
   typed = ''; setTimeout(drawDots, 300);
-  if (wrongTries >= 5) {
-    lockedUntil = Date.now() + 30000; wrongTries = 0;
-    $('lockMsg').textContent = 'Too many tries. Wait 30 seconds.';
-    setTimeout(() => { $('lockMsg').textContent = ''; }, 30000);
-  } else $('lockMsg').textContent = 'Wrong PIN. Try again.';
+  if (wrong >= 5) showPinWait();
+  else $('lockMsg').textContent = 'Wrong PIN. Try again.';
 }
 $('pinPad').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) pressKey(b.dataset.k); });
 document.addEventListener('keydown', e => {
@@ -1411,7 +1476,7 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   if (Date.now() - hiddenAt >= (settings.lockAfter ?? 60000)) showLock();
-  if (applyRecurring()) render();
+  readAgain().then(() => { if (applyRecurring()) render(); });
 });
 $('budgetInput').addEventListener('input', () => {
   const v = parseFloat($('budgetInput').value);
@@ -1506,9 +1571,9 @@ $('paiseOn').addEventListener('change', () => { settings.showPaise = $('paiseOn'
 const csvCell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
 
 $('exportBtn').addEventListener('click', () => {
-  const rows = [['date', 'type', 'amount', 'category', 'method', 'note', 'id']];
+  const rows = [['date', 'type', 'amount', 'category', 'method', 'note', 'id', 'counts for']];
   [...entries].sort((a, b) => a.date.localeCompare(b.date))
-    .forEach(e => rows.push([e.date, e.type, e.amount, e.category, e.method, e.note, e.id]));
+    .forEach(e => rows.push([e.date, e.type, e.amount, e.category, e.method, e.note, e.id, e.forMonth || '']));
   const blob = new Blob([rows.map(r => r.map(csvCell).join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1555,14 +1620,15 @@ $('importFile').addEventListener('change', async e => {
     const date = get(r, 'date');
     const amount = round2(parseFloat(get(r, 'amount')));
     const id = get(r, 'id') || newId();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0) || known.has(id)) { skipped++; return; }
+    if (!isDate(date) || !(amount > 0) || known.has(id)) { skipped++; return; }
     const type = ['income', 'saving', 'transfer'].includes(get(r, 'type')) ? get(r, 'type') : 'expense';
     const category = get(r, 'category') || (type === 'income' ? 'Other income' : type === 'saving' ? 'Other savings' : 'Other');
     if (type === 'expense' && !settings.categories.some(c => c.name === category)) {
       settings.categories = [...settings.categories, { name: category, icon: iconFor(category, 'expense') }];
     }
     const method = METHODS.find(m => m.toLowerCase() === get(r, 'method').toLowerCase()) || '';
-    entries.push({ id, created: Date.now() + added, type, date, amount, category, method, note: get(r, 'note') });
+    entries.push({ id, created: Date.now() + added, type, date, amount, category, method, note: get(r, 'note'),
+      ...(type === 'income' && [date.slice(0, 7), nextMonthOf(date)].includes(get(r, 'counts for')) ? { forMonth: get(r, 'counts for') } : {}) });
     known.add(id); added++;
   });
   saveEntries(); saveSettings();
@@ -1633,7 +1699,7 @@ async function restoreJSON(text) {
   data.entries.forEach(e => {
     const ok = e && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.amount > 0;
     if (!ok || known.has(e.id)) { skipped++; return; }
-    entries.push({ type: ['income', 'saving', 'transfer'].includes(e.type) ? e.type : 'expense', method: '', note: '', category: 'Other', created: Date.now() + added, ...e,
+    entries.push({ method: '', note: '', category: 'Other', created: Date.now() + added, ...e, type: ['income', 'saving', 'transfer'].includes(e.type) ? e.type : 'expense',
       amount: round2(Number(e.amount)), hasReceipt: false }); // set below if the backup has the photo
     known.add(e.id); added++;
   });
@@ -1661,14 +1727,20 @@ async function restoreJSON(text) {
     hiddenTips: { ...(s.hiddenTips || {}), ...(settings.hiddenTips || {}) },
     salaryAsked: settings.salaryAsked || s.salaryAsked,
   };
+  saveEntries(); saveSettings(); // before the photos, which take a while
   // receipt photos (backups from version 2 on)
   let photos = 0;
   for (const [id, url] of Object.entries(data.receipts || {})) {
     const entry = entries.find(x => x.id === id);
     if (!entry || entry.hasReceipt || typeof url !== 'string' || !url.startsWith('data:image/')) continue;
-    try { await DB.putReceipt(id, await dataURLToBlob(url)); entry.hasReceipt = true; photos++; } catch {}
+    try {
+      await DB.putReceipt(id, await dataURLToBlob(url));
+      const now = entries.find(x => x.id === id); // the list may have been read again meanwhile
+      if (now) { now.hasReceipt = true; photos++; }
+    } catch {}
   }
-  saveEntries(); saveSettings(); applyTheme();
+  if (photos) saveEntries();
+  applyTheme();
   applyRecurring();
   render();
   toast(`Restored ${added} ${added === 1 ? "entry" : "entries"}${photos ? ` and ${photos} receipt ${photos === 1 ? 'photo' : 'photos'}` : ''}${skipped ? `, skipped ${skipped} already here` : ''}, plus settings`);
@@ -1928,7 +2000,7 @@ function renderAnnual() {
     const due = away === 0 ? 'Due this month' : away === 1 ? 'Due next month' : `Due in ${MONTHS[a.month - 1]} (${away} months)`;
     // how much should already be set aside: the months since it was last due
     const shouldHave = away === 0 ? a.amount : Math.round(a.amount * (12 - away) / 12);
-    html += `<button type="button" class="annual-item${away <= 1 ? ' soon' : ''}" data-annual="${a.id}">
+    html += `<button type="button" class="annual-item${away <= 1 ? ' soon' : ''}" data-annual="${esc(a.id)}">
       <span style="font-size:20px">${esc(a.icon || '📅')}</span>
       <span class="n">${esc(a.name)}<div class="d">${due} · ${fmt(Math.ceil(a.amount / 12))}/month · aim to have ${fmt(shouldHave)} set aside now</div></span>
       <strong>${fmt(a.amount)}</strong></button>`;
@@ -1999,7 +2071,7 @@ function renderGoals() {
       const when = new Date(g.deadline + '-01').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
       sub = months > 0 ? `${fmt(left)} to go · save ${fmt(Math.ceil(left / months))}/month to reach it by ${when}` : `${fmt(left)} to go · target date (${when}) has passed`;
     } else sub = `${fmt(left)} to go`;
-    html += `<button type="button" class="goal${left <= 0 ? ' done' : ''}" data-goal="${g.id}">
+    html += `<button type="button" class="goal${left <= 0 ? ' done' : ''}" data-goal="${esc(g.id)}">
       <div class="g-top"><span>${esc(g.icon || '🎯')} ${esc(g.name)}</span><span>${fmt(saved)} <small style="color:var(--muted);font-weight:400">/ ${fmt(g.target)}</small></span></div>
       <div class="bar"><span style="width:${pct}%"></span></div><div class="g-sub">${pct}% · ${sub}</div></button>`;
   });
@@ -2250,7 +2322,7 @@ function renderSettingsRows() {
 let drafts = [], smsSeen = [], merchantCats = {}, smsCtx = null, afterUnlock = null;
 const saveSmsState = () => {
   const snap = JSON.parse(JSON.stringify({ drafts, smsSeen: smsSeen.slice(-300), merchantCats }));
-  return queueWrite(async () => { await DB.set('smsDrafts', snap.drafts); await DB.set('smsSeen', snap.smsSeen); await DB.set('merchantCats', snap.merchantCats); });
+  return queueWrite(async () => { await DB.set('smsDrafts', snap.drafts); await DB.set('smsSeen', snap.smsSeen); await DB.set('merchantCats', snap.merchantCats); tellWindows(); });
 };
 function smsHash(t) {
   const n = String(t).replace(/\s+/g, ' ').trim().toLowerCase();

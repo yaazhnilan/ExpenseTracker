@@ -9,7 +9,7 @@ A personal expense tracker (PWA) for one person in India. Plain HTML, CSS and Ja
 - `app.js`: the app, in sections marked `// ---------- name ----------`. Search for the section, don't read the whole file.
 - `db.js`: IndexedDB wrapper. `sms.js`: bank SMS parser, a pure function. `sw.js`: offline cache and app version.
 - `openspec/specs/`: how the app behaves today. Read the matching spec before changing behaviour.
-- `tests/`: the specs checked in a real browser with Playwright: `app` (one per spec), `entries` (add, edit, search), `plan` (budget, goals, repeats), `settings` (categories, PIN, backup, SMS review), `restore`, `sms` (parser). `helpers.mjs` opens the app. `package.json` is for developer tools only.
+- `tests/`: the specs checked in a real browser with Playwright: `app` (one per spec), `entries` (add, edit, search), `plan` (budget, goals, repeats), `settings` (categories, PIN, backup, SMS review), `safety` (two windows, failed saves, lock, changed files), `extras` (tips, fingerprint, report), `restore`, `sms` (parser). `helpers.mjs` opens the app. `package.json` is for developer tools only.
 
 ## Commands
 - `npm ci` once. It installs the tools and turns on the git hooks: fast checks on commit, everything on push.
@@ -32,6 +32,7 @@ Step-by-step instructions in `.agents/skills/<name>/SKILL.md`. If your tool does
 - `release-app`: put a finished change on the owner's phone.
 
 ## Rules that protect the owner's money data
+- The app can be open in two windows. Save with `saveEntries` and `saveSettings`, which write only what changed; never replace the whole store.
 - Never lose data. New settings go in `DEFAULT_SETTINGS` with a safe default. Changing a stored shape needs a migration in `loadData` and a test with old data.
 - A new setting that should survive a new phone must also be merged in `restoreJSON`, or restoring a backup silently drops it.
 - Only `type === 'expense'` is spending. Savings and transfers never are.

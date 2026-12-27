@@ -38,6 +38,8 @@ export const saved = page => page.evaluate(() => writeChain);
 
 export async function addEntry(page, { type = 'expense', amount, category, method, date, note, repeat }) {
   await page.click('#addBtn');
+  // The form moves to the amount a moment after opening. Typing before that can end up in the wrong box.
+  await page.waitForFunction(() => document.activeElement.id === 'amount');
   if (type !== 'expense') await page.click(`#typeSeg [data-type="${type}"]`);
   await page.fill('#amount', String(amount));
   if (category) await page.click(`#catPicker [data-cat="${category}"]`);
