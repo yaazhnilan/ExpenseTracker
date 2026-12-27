@@ -31,11 +31,15 @@ Deleting an entry SHALL offer Undo, and Undo SHALL bring back the same entry.
 - **THEN** the entry is back in the list and in the database
 
 ### Requirement: Typed and imported text is shown as text
-Notes, category names, merchant names and SMS text MUST be escaped wherever they are shown.
+Notes, category names, merchant names, SMS text and everything else read from a backup or CSV file MUST be escaped wherever they are shown.
 
 #### Scenario: Note containing HTML
 - **WHEN** a note contains an HTML tag with a script
 - **THEN** the note is displayed literally and nothing runs
+
+#### Scenario: Backup file with hidden HTML
+- **WHEN** the person restores a backup where someone put HTML with a script in an entry's id or type
+- **THEN** the entry is added as data and nothing runs
 
 ### Requirement: Search shows a total
 While searching, Activity SHALL show how many entries match in all months and what they add up to, with spending, income, savings and transfers kept apart. Without a search it shows the month or year as before.
