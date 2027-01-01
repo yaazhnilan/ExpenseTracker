@@ -641,6 +641,15 @@ body[data-tab="settings"] .fab { display: none; }
 .rec-row .amt { font-weight: 700; white-space: nowrap; }
 .rec-row .amt.income { color: var(--income); } .rec-row .amt.saving { color: var(--saving); } .rec-row .amt.transfer { color: var(--muted); }
 .rec-row.paused { opacity: .55; }
+/* the amount sits on top and Pause below it, so the name keeps its width */
+.rec-item { position: relative; border-bottom: 1px solid var(--line); }
+.rec-item:last-child { border-bottom: 0; }
+.rec-item .rec-row { border-bottom: 0; align-items: flex-start; min-height: 78px; }
+.rec-item .amt { min-width: 68px; text-align: right; }
+.rec-toggle { position: absolute; right: -6px; bottom: 0; min-width: 68px; height: 44px; padding: 0 6px; background: none; border: 0; color: var(--brand); font: inherit; font-size: 14px; font-weight: 700; text-align: right; cursor: pointer; }
+.repeat-note { display: flex; align-items: center; gap: 12px; }
+.repeat-note .hint { flex: 1; }
+.repeat-note .secondary { flex: none; min-height: 44px; margin-top: 8px; }
 #recPlan .rec-row:last-of-type { border-bottom: 0; }
 .rec-add { width: 100%; padding: 14px; border-radius: 14px; margin: 2px 0 10px; }
 #recSummary { margin-bottom: 12px; }

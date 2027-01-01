@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Pause and resume with one tap
-The list of repeats SHALL offer Pause on each active repeat and Resume on each paused one. An entry that belongs to a repeat SHALL offer the same. Pausing SHALL offer Undo, and MUST NOT change entries already added.
+The list of repeats SHALL offer Pause on each active repeat and Resume on each paused one. An entry that belongs to a repeat SHALL offer the same. Pausing from the list SHALL offer Undo. Pausing MUST NOT change entries already added.
 
 #### Scenario: Paused from the list
 - **WHEN** a ₹649 Netflix repeat is paused from the list on 15 December and the app opens on 10 January

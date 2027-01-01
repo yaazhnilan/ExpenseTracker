@@ -8,7 +8,7 @@ Each repeat already stores a `paused` flag, which adding entries, upcoming bills
 
 ## Decisions
 - **A button on the row, not a swipe or long press.** It can be seen. The row is itself a button and buttons cannot nest, so the row becomes a container with two buttons side by side: the details and Pause/Resume. The button names the repeat for screen readers.
-- **Pause from an entry takes effect at once,** and the form stays open. Waiting for Save would mix it with unsaved edits. Unsaved edits in the form are kept.
+- **Pause from an entry takes effect at once,** and the form stays open. Waiting for Save would mix it with unsaved edits. Unsaved edits in the form are kept. The Undo message would sit behind the open form, so there Resume in the same spot does that job.
 - **One resume function without the form.** It moves the last covered date to yesterday when older, keeping the weekday or day of month, then adds what is due today. `buildRec` uses it too, so the two cannot drift apart.
 - **Undo clears the flag only.** The dates are untouched by pausing, so the next date is the same.
 - **`makeRule` callers carry `paused` over** from the old repeat.
