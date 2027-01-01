@@ -11,7 +11,7 @@ A simple, offline expense tracker for your phone. It's a small web app (PWA) tha
 - Insights for a month or a year: totals, spending pace, where the money went, the last 6 months, category limits and savings
 - Custom expense categories with your own emoji
 - Search across all months, with the number of matches and their total
-- Recurring entries: daily (milk), weekly (gym) or monthly (rent, salary), added automatically on the right day, including missed days
+- Recurring entries: daily (milk), weekly (gym) or monthly (rent, salary), added automatically on the right day, including missed days. Pause and Resume with one tap, from Settings → Recurring or from the entry; paused dates are not filled in
 - 4-digit PIN lock, asked on open and after a minute in the background
 - 6-month spending trend
 - Duplicate an entry, and undo a delete

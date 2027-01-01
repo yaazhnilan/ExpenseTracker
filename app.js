@@ -944,6 +944,10 @@ function setRepeat(freq) {
   [...$('repeatSeg').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.freq === freq));
   const date = $('date').value || today();
   const editingRule = editingId && ruleOf(entries.find(x => x.id === editingId));
+  const pauseBtn = $('repeatPause');
+  pauseBtn.hidden = !editingRule || !freq;
+  pauseBtn.textContent = editingRule && editingRule.paused ? 'Resume' : 'Pause';
+  if (editingRule && editingRule.paused && freq) { $('repeatHint').textContent = 'Paused. Nothing new is added until you resume. Dates missed while paused are not filled in.'; return; }
   $('repeatHint').textContent = !freq ? (editingRule ? 'Stops repeating. Entries already added are kept.' : '')
     : (freq === 'daily' ? 'Added automatically every day from this date.'
     : freq === 'weekly' ? `Added automatically every ${WEEKDAY(date)}.`
@@ -984,6 +988,13 @@ function upcomingThisMonth(maxDaily = 3) {
   });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+$('repeatPause').addEventListener('click', () => {
+  const rule = ruleOf(entries.find(x => x.id === editingId));
+  if (!rule) return;
+  const n = setPaused(rule.id, !rule.paused);
+  setRepeat(repeatFreq);
+  if (n) $('repeatHint').textContent = 'Resumed. It was due today, so today\'s entry is added.';
+});
 $('repeatSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRepeat(b.dataset.freq); });
 $('date').addEventListener('change', () => { setRepeat(repeatFreq); renderDateChips(); renderForMonth(); renderSmsDup(); });
 function describeRule(r) {
@@ -1062,6 +1073,7 @@ $('form').addEventListener('submit', e => {
       }
       if (repeatFreq) {
         const rule = makeRule(data, repeatFreq, from);
+        if (oldRule && oldRule.paused) rule.paused = true; // or the whole pause would be filled in
         settings.recurring = [...settings.recurring, rule];
         entry.recurringId = rule.id;
         const n = applyRecurring();
@@ -1196,13 +1208,15 @@ function renderRecPage() {
   $('recFilter').hidden = settings.recurring.length < 2;
   [...$('recFilter').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.rf === recFilter));
   const list = settings.recurring.filter(r => !recFilter || r.type === recFilter)
-    .sort((a, b) => (a.paused - b.paused) || nextDate(a).localeCompare(nextDate(b)));
+    .sort((a, b) => (!!a.paused - !!b.paused) || nextDate(a).localeCompare(nextDate(b)));
   $('recList').innerHTML = list.map(r => {
     const sign = r.type === 'income' ? '+' : r.type === 'saving' ? '→ ' : r.type === 'transfer' ? '↔ ' : '';
     const meta = r.paused ? `${freqText(r)} · Paused` : `${freqText(r)} · next ${dayLabel(nextDate(r))}`;
-    return `<button type="button" class="rec-row${r.paused ? ' paused' : ''}" data-rid="${esc(r.id)}">${tile(r.category, r.type)}
-      <span class="info"><span class="cat">${esc(r.note || r.category)}</span><span class="meta">${esc(meta)}${r.method ? ' · ' + esc(r.method) : ''}</span></span>
-      <span class="amt ${esc(r.type)}">${sign}${fmt(r.amount)}</span></button>`;
+    const name = r.note || r.category, act = r.paused ? 'Resume' : 'Pause';
+    return `<div class="rec-item"><button type="button" class="rec-row${r.paused ? ' paused' : ''}" data-rid="${esc(r.id)}">${tile(r.category, r.type)}
+      <span class="info"><span class="cat">${esc(name)}</span><span class="meta">${esc(meta)}${r.method ? ' · ' + esc(r.method) : ''}</span></span>
+      <span class="amt ${esc(r.type)}">${sign}${fmt(r.amount)}</span></button>
+      <button type="button" class="rec-toggle" data-pause="${esc(r.id)}" aria-label="${act} ${esc(name)}">${act}</button></div>`;
   }).join('');
   $('recEmpty').hidden = list.length > 0;
   $('recEmpty').textContent = settings.recurring.length ? 'None of this type.' : 'Nothing repeating yet. Add rent, SIPs, subscriptions or salary here, or pick Repeat when adding an entry.';
@@ -1221,6 +1235,17 @@ function renderRecPlan() {
 }
 $('recPlan').addEventListener('click', e => { const b = e.target.closest('[data-rid]'); if (b) openRec(settings.recurring.find(r => r.id === b.dataset.rid)); });
 $('recFilter').addEventListener('click', e => { const b = e.target.closest('[data-rf]'); if (b) { recFilter = b.dataset.rf; renderRecPage(); } });
+$('recList').addEventListener('click', e => {
+  const p = e.target.closest('[data-pause]');
+  if (!p) return;
+  const rule = settings.recurring.find(r => r.id === p.dataset.pause);
+  if (!rule) return;
+  const id = rule.id, name = rule.note || rule.category;
+  const n = setPaused(id, !rule.paused);
+  const now = settings.recurring.find(r => r.id === id);
+  if (now.paused) toast(`${name} paused`, 'Undo', () => setPaused(id, false));
+  else toast(`${name} resumed` + (n ? ' · added today\'s entry' : ` · next ${dayLabel(nextDate(now))}`));
+});
 $('recList').addEventListener('click', e => { const b = e.target.closest('[data-rid]'); if (b) openRec(settings.recurring.find(r => r.id === b.dataset.rid)); });
 $('recAddBtn').addEventListener('click', () => openRec(null));
 $('recWeekday').innerHTML = DAY_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
@@ -1287,15 +1312,25 @@ function buildRec() {
     return r;
   }
   // editing: anchor on the last date this repeat covered
-  let last = (editingRec.freq || 'monthly') === 'monthly' ? `${editingRec.lastMonth}-${pad(Math.min(editingRec.day, daysIn(...editingRec.lastMonth.split('-').map((v, i) => i ? Number(v) - 1 : Number(v)))))}` : editingRec.lastDate;
-  entries.forEach(e => { if (e.recurringId === editingRec.id && e.date > last) last = e.date; });
   const resuming = editingRec.paused && !$('recPaused').checked;
   const oldWd = (editingRec.freq || 'monthly') === 'weekly' ? isoDate(nextDate(editingRec)).getDay() : -1;
   const changed = freq !== (editingRec.freq || 'monthly') || (freq === 'monthly' && day !== editingRec.day) || (freq === 'weekly' && wd !== oldWd);
-  const yest = isoOf(new Date(Date.now() - 86400000));
-  // a new schedule (or resuming after a pause) starts from today; it never back-fills
-  if ((resuming || changed) && last < yest) last = yest;
-  const ld = isoDate(last);
+  return continueFrom(r, coveredTo(editingRec, resuming || changed), wd);
+}
+// The last date a repeat has covered. With noGap it is at least yesterday, so a new schedule or a resumed one starts from today.
+function coveredTo(rule, noGap) {
+  let last = rule.lastDate;
+  if ((rule.freq || 'monthly') === 'monthly') {
+    const [y, m] = rule.lastMonth.split('-').map(Number);
+    last = `${rule.lastMonth}-${pad(Math.min(rule.day, daysIn(y, m - 1)))}`;
+  }
+  entries.forEach(e => { if (e.recurringId === rule.id && e.date > last) last = e.date; });
+  const now = new Date(), yest = isoOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  return noGap && last < yest ? yest : last;
+}
+// Sets where the schedule in r carries on, after the date "last". wd is the weekday of a weekly repeat.
+function continueFrom(r, last, wd) {
+  const ld = isoDate(last), freq = r.freq || 'monthly', day = r.day;
   if (freq === 'monthly') {
     // the month of "last" counts as done if its day has passed
     const done = ld.getDate() >= Math.min(day, daysIn(ld.getFullYear(), ld.getMonth())) ? ld : new Date(ld.getFullYear(), ld.getMonth() - 1, 1);
@@ -1305,6 +1340,19 @@ function buildRec() {
     r.lastDate = isoOf(f);
   } else r.lastDate = last;
   return r;
+}
+// Pause or resume at once, without the form. Returns how many entries resuming added (one, if it is due today).
+function setPaused(id, paused) {
+  settings.recurring = settings.recurring.map(r => {
+    if (r.id !== id || !!r.paused === paused) return r;
+    if (paused) return { ...r, paused };
+    return continueFrom({ ...r, paused }, coveredTo(r, true), r.freq === 'weekly' ? isoDate(r.lastDate).getDay() : undefined);
+  });
+  saveSettings();
+  const made = () => entries.filter(e => e.recurringId === id).length, before = made();
+  if (!paused) applyRecurring();
+  render(); renderSettings();
+  return made() - before;
 }
 function openRec(r) {
   editingRec = r || null;

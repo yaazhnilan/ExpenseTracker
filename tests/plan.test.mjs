@@ -110,6 +110,63 @@ app('repeats: turning a paused repeat back on does not fill the gap', { seed: { 
   assert.equal(await page.evaluate(() => nextDate(settings.recurring[0]) > today()), true);
 });
 
+const tapPause = (page, id) => openSetting(page, 'recurring').then(() => page.click(`#recList [data-pause="${id}"]`));
+const later = async (page, day) => { await saved(page); await page.clock.setSystemTime(new Date(`${day}T09:00:00+05:30`)); await reopen(page); };
+const first = page => page.evaluate(() => [!!settings.recurring[0].paused, nextDate(settings.recurring[0])]);
+
+app('repeats: paused from the list with one tap, nothing is added later', { seed: weekly }, async page => {
+  await tapPause(page, 'w'); await toastSays(page, /Milk paused/);
+  assert.match(await page.textContent('#recList'), /Milk.*Paused.*Resume/s);
+  await later(page, '2027-01-10');
+  assert.deepEqual(await dates(page), ['2026-12-08', '2026-12-15']);
+});
+
+app('repeats: pausing can be undone and keeps the next date', { seed: weekly }, async page => {
+  await tapPause(page, 'w'); assert.deepEqual(await first(page), [true, '2026-12-22']);
+  await page.click('#toastAction'); await reopen(page);
+  assert.deepEqual(await first(page), [false, '2026-12-22']);
+});
+
+app('repeats: paused ones are listed last', { seed: { settings: { recurring: [rep('Gym', 900, { day: 20 }), rep('Rent', 12000)] } } }, async page => {
+  await tapPause(page, 'Gym');
+  assert.deepEqual(await page.locator('#recList .cat').allTextContents(), ['Rent', 'Gym']);
+});
+
+const pausedRent = { settings: { recurring: [rep('Rent', 12000, { day: 5, lastMonth: '2026-10', paused: true })] } };
+app('repeats: resumed after its date, rent waits for next month', { seed: pausedRent }, async page => {
+  await tapPause(page, 'Rent'); await toastSays(page, /Rent resumed · next Tue, 5 Jan/); await reopen(page);
+  assert.deepEqual(await dates(page), []); assert.deepEqual(await first(page), [false, '2027-01-05']);
+});
+
+app('repeats: resumed on its date, rent is added once', { now: '2026-12-05T10:00:00', seed: pausedRent }, async page => {
+  await tapPause(page, 'Rent'); await toastSays(page, /added today's entry/); await reopen(page);
+  assert.deepEqual(await dates(page), ['2026-12-05']);
+});
+
+app('repeats: a resumed weekly repeat keeps its weekday', { now: '2026-12-17T10:00:00', seed: { settings: { recurring: [{ ...weekly.settings.recurring[0], lastDate: '2026-11-03', paused: true }] } } }, async page => {
+  await tapPause(page, 'w'); await reopen(page);
+  assert.deepEqual(await dates(page), []); assert.deepEqual(await first(page), [false, '2026-12-22']);
+});
+
+app('repeats: paused and resumed from an entry, keeping what was typed', { seed: weekly }, async page => {
+  await tab(page, 'activity'); await page.click('#list .item'); await page.fill('#note', 'Milk 1 litre');
+  await page.click('#repeatPause'); assert.match(await page.textContent('#repeatHint'), /^Paused/);
+  assert.equal(await page.textContent('#repeatPause'), 'Resume'); assert.equal(await page.inputValue('#note'), 'Milk 1 litre');
+  await saved(page); assert.equal((await first(page))[0], true); assert.equal(await page.evaluate(() => entries.length), 2);
+  await page.click('#repeatPause'); assert.equal(await page.textContent('#repeatPause'), 'Pause');
+  assert.deepEqual(await first(page), [false, '2026-12-22']);
+});
+
+app('repeats: an entry that does not repeat has no Pause', { seed: { entries: [entry('a', '2026-12-10', 'expense', 40)] } }, async page => {
+  await tab(page, 'activity'); await page.click('#list .item'); assert.equal(await page.isVisible('#repeatPause'), false);
+});
+
+app('repeats: a paused repeat stays paused when its entry changes how often', { seed: { settings: { recurring: [{ ...weekly.settings.recurring[0], lastDate: '2026-11-03', paused: true }] },
+  entries: [entry('m', '2026-11-03', 'expense', 10, { category: 'Food', note: 'Milk', recurringId: 'w' })] } }, async page => {
+  await page.evaluate(() => openForm(entries[0])); await page.click('#repeatSeg [data-freq="daily"]'); await page.click('#saveBtn'); await later(page, '2026-12-20');
+  assert.deepEqual(await page.evaluate(() => [entries.length, settings.recurring.map(r => [r.freq, r.paused])]), [1, [['daily', true]]]);
+});
+
 app('repeats: stopping from the Recurring page can be undone', { seed: weekly }, async page => {
   await openSetting(page, 'recurring'); await page.click('#recList [data-rid="w"]'); await page.click('#recDelete');
   assert.equal(await page.evaluate(() => settings.recurring.length), 0);
